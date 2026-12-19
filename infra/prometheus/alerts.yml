@@ -1,0 +1,28 @@
+groups:
+  - name: ist-creative-hub
+    rules:
+      - alert: ApiDown
+        expr: up{job="ich-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "IST Creative Hub API is not being scraped" }
+      - alert: ApiHighErrorRate
+        expr: sum(rate(ich_http_request_duration_seconds_count{status=~"5.."}[5m])) / sum(rate(ich_http_request_duration_seconds_count[5m])) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "More than 5% of API requests are failing with 5xx" }
+      - alert: ApiSlowResponses
+        expr: histogram_quantile(0.95, sum(rate(ich_http_request_duration_seconds_bucket[5m])) by (le)) > 1.5
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "API p95 latency above 1.5 s" }
+      - alert: ProviderCallsFailing
+        expr: sum by (provider) (rate(ich_provider_api_calls_total{outcome!="ok"}[15m])) / sum by (provider) (rate(ich_provider_api_calls_total[15m])) > 0.2
+        for: 15m
+        labels: { severity: warning }
+        annotations: { summary: "More than 20% of calls to {{ $labels.provider }} are failing" }
+      - alert: BackgroundJobsFailing
+        expr: sum(rate(ich_jobs_processed_total{outcome="error"}[15m])) > 0.1
+        for: 15m
+        labels: { severity: warning }
+        annotations: { summary: "Background jobs are failing repeatedly" }

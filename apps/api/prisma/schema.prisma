@@ -1,0 +1,1057 @@
+// IST Creative Hub — database schema
+// Conventions: cuid primary keys, snake_case table names, createdAt/updatedAt on mutable rows,
+// soft deletion (deletedAt) on business master data, append-only ledgers (credit_transactions, audit_logs).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum RoleScope {
+  ORGANIZATION
+  COMPANY
+  DEPARTMENT
+  SELF
+}
+
+enum IntegrationType {
+  API
+  MANUAL
+}
+
+enum ConnectionMode {
+  LIVE
+  MOCK
+  MANUAL
+}
+
+enum ConnectionStatus {
+  CONNECTED
+  DISCONNECTED
+  EXPIRED
+  INVALID_CREDENTIALS
+  INSUFFICIENT_PERMISSIONS
+  RATE_LIMITED
+  MANUAL_WORKFLOW
+  CONFIGURATION_REQUIRED
+}
+
+enum BillingPeriod {
+  MONTHLY
+  ANNUAL
+}
+
+enum PaymentStatus {
+  PAID
+  PENDING
+  OVERDUE
+  CANCELLED
+  TRIAL
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  ARCHIVED
+}
+
+enum AssetKind {
+  COMPANY_OWNED
+  BRAND_LOGO
+  INTERNAL_MATERIAL
+  AI_OUTPUT
+  PROJECT_FILE
+  LICENSE_CERTIFICATE
+  REFERENCE_IMAGE
+  THIRD_PARTY_SOURCE
+}
+
+enum ScanStatus {
+  PENDING
+  CLEAN
+  INFECTED
+  SKIPPED
+  ERROR
+}
+
+enum DownloadStatus {
+  PENDING_APPROVAL
+  APPROVED
+  AWAITING_EMPLOYEE
+  PROCESSING
+  COMPLETED
+  FAILED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum DownloadWorkflow {
+  API
+  MANUAL
+}
+
+enum ApprovalStatus {
+  NOT_REQUIRED
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+  COMPLETED
+}
+
+enum ApprovalType {
+  DOWNLOAD
+  GENERATION
+  CREDIT_ALLOCATION
+  SUBSCRIPTION_PURCHASE
+}
+
+enum GenerationType {
+  TEXT_TO_IMAGE
+  IMAGE_TO_IMAGE
+  TEXT_TO_VIDEO
+  IMAGE_TO_VIDEO
+  UPSCALE
+  REMOVE_BACKGROUND
+  EXPAND
+  EDIT
+  PROMPT_ENHANCE
+}
+
+enum GenerationStatus {
+  PENDING_APPROVAL
+  QUEUED
+  SUBMITTED
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+  REJECTED
+}
+
+enum CreditOwnerType {
+  ORGANIZATION
+  COMPANY
+  DEPARTMENT
+  USER
+  PROJECT
+}
+
+enum CreditTxType {
+  ALLOCATION
+  RESERVATION
+  RELEASE
+  SETTLEMENT
+  REFUND
+  ADJUSTMENT
+  EXPIRATION
+  TRANSFER_IN
+  TRANSFER_OUT
+  RECONCILIATION
+}
+
+enum ReservationStatus {
+  OPEN
+  SETTLED
+  RELEASED
+}
+
+enum UsageType {
+  DOWNLOAD
+  AI_IMAGE
+  AI_VIDEO
+  UPSCALE
+  REMOVE_BACKGROUND
+  IMAGE_EDIT
+  PROMPT_ENHANCE
+  SEARCH
+  RESOURCE_VIEW
+  PROVIDER_API_CALL
+}
+
+enum AuditResult {
+  SUCCESS
+  FAILURE
+  DENIED
+}
+
+enum ReportFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+// ───────────────────────── Tenancy ─────────────────────────
+
+model Organization {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  defaultCurrency String   @default("AED")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  companies   Company[]
+  users       User[]
+  roles       Role[]
+  connections ProviderConnection[]
+  settings    SystemSetting[]
+
+  @@map("organizations")
+}
+
+model Company {
+  id              String    @id @default(cuid())
+  organizationId  String
+  name            String
+  slug            String
+  legalName       String?
+  brandColor      String?   @default("#12394A")
+  logoUrl         String?
+  defaultCurrency String    @default("AED")
+  isActive        Boolean   @default(true)
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  organization  Organization   @relation(fields: [organizationId], references: [id])
+  departments   Department[]
+  users         User[]
+  projects      Project[]
+  subscriptions Subscription[]
+  assets        Asset[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+  @@map("companies")
+}
+
+model Department {
+  id        String    @id @default(cuid())
+  companyId String
+  name      String
+  code      String?
+  managerId String?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  company  Company   @relation(fields: [companyId], references: [id])
+  manager  User?     @relation("DepartmentManager", fields: [managerId], references: [id])
+  users    User[]    @relation("DepartmentUsers")
+  projects Project[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("departments")
+}
+
+// ───────────────────────── Identity & access ─────────────────────────
+
+model User {
+  id                   String     @id @default(cuid())
+  organizationId       String
+  companyId            String
+  departmentId         String?
+  employeeId           String
+  fullName             String
+  email                String     @unique
+  passwordHash         String?
+  jobTitle             String?
+  managerId            String?
+  status               UserStatus @default(ACTIVE)
+  locale               String     @default("en")
+  theme                String     @default("system")
+  twoFactorEnabled     Boolean    @default(false)
+  twoFactorSecretEnc   String?
+  recoveryCodeHashes   String[]   @default([])
+  tokenVersion         Int        @default(0)
+  failedLoginCount     Int        @default(0)
+  lockedUntil          DateTime?
+  lastLoginAt          DateTime?
+  mustChangePassword   Boolean    @default(false)
+  oidcIssuer           String?
+  oidcSubject          String?
+  dailyDownloadLimit   Int?
+  monthlyDownloadLimit Int?
+  deletedAt            DateTime?
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  organization       Organization @relation(fields: [organizationId], references: [id])
+  company            Company      @relation(fields: [companyId], references: [id])
+  department         Department?  @relation("DepartmentUsers", fields: [departmentId], references: [id])
+  manager            User?        @relation("UserManager", fields: [managerId], references: [id])
+  reports            User[]       @relation("UserManager")
+  managedDepartments Department[] @relation("DepartmentManager")
+
+  roles           UserRole[]
+  refreshTokens   RefreshToken[]
+  seats           SubscriptionSeat[]
+  projectMembers  ProjectMember[]
+  favorites       Favorite[]
+  notifications   Notification[]
+  acknowledgments PolicyAcknowledgement[]
+
+  @@unique([organizationId, employeeId])
+  @@unique([oidcIssuer, oidcSubject])
+  @@index([companyId, departmentId])
+  @@index([status])
+  @@map("users")
+}
+
+model RefreshToken {
+  id           String    @id @default(cuid())
+  userId       String
+  familyId     String
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  ip           String?
+  userAgent    String?
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model Role {
+  id             String    @id @default(cuid())
+  organizationId String
+  key            String
+  name           String
+  description    String?
+  scope          RoleScope @default(SELF)
+  isSystem       Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  permissions  RolePermission[]
+  users        UserRole[]
+
+  @@unique([organizationId, key])
+  @@map("roles")
+}
+
+model Permission {
+  id          String  @id @default(cuid())
+  key         String  @unique
+  name        String
+  category    String
+  description String?
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId       String
+  roleId       String
+  assignedById String?
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+// ───────────────────────── Providers & subscriptions ─────────────────────────
+
+model Provider {
+  id              String          @id @default(cuid())
+  key             String          @unique
+  name            String
+  description     String?
+  websiteUrl      String?
+  docsUrl         String?
+  integrationType IntegrationType
+  capabilities    Json            @default("{}")
+  isActive        Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  connections   ProviderConnection[]
+  subscriptions Subscription[]
+  access        ProviderAccess[]
+  policies      ProviderPolicy[]
+
+  @@map("providers")
+}
+
+model ProviderConnection {
+  id                  String           @id @default(cuid())
+  organizationId      String
+  providerId          String
+  companyId           String?
+  name                String
+  mode                ConnectionMode
+  status              ConnectionStatus @default(CONFIGURATION_REQUIRED)
+  accountType         String?
+  credentialsEnc      String?
+  credentialsHint     String?
+  capabilities        Json             @default("{}")
+  entitlements        Json             @default("{}")
+  creditRules         Json             @default("{}")
+  limits              Json             @default("{}")
+  wizardStep          Int              @default(1)
+  enabled             Boolean          @default(false)
+  disclosedToProvider Boolean          @default(false)
+  manualBalance       Int?
+  manualBalanceAt     DateTime?
+  lastVerifiedAt      DateTime?
+  lastError           String?
+  createdById         String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  provider     Provider     @relation(fields: [providerId], references: [id])
+
+  @@index([organizationId, providerId])
+  @@index([companyId])
+  @@map("provider_connections")
+}
+
+/// Grants (or denies) use of a provider at company, department or user level.
+/// Resolution order: user > department > company. No matching row = no access.
+model ProviderAccess {
+  id            String   @id @default(cuid())
+  providerId    String
+  companyId     String?
+  departmentId  String?
+  userId        String?
+  allowed       Boolean  @default(true)
+  allowedModels String[] @default([])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  provider Provider @relation(fields: [providerId], references: [id])
+
+  @@index([providerId, companyId])
+  @@index([providerId, departmentId])
+  @@index([providerId, userId])
+  @@map("provider_access")
+}
+
+model ProviderPolicy {
+  id          String   @id @default(cuid())
+  providerId  String
+  version     Int
+  title       String
+  content     String
+  isActive    Boolean  @default(true)
+  effectiveAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  provider        Provider                @relation(fields: [providerId], references: [id])
+  acknowledgments PolicyAcknowledgement[]
+
+  @@unique([providerId, version])
+  @@map("provider_policies")
+}
+
+model PolicyAcknowledgement {
+  userId         String
+  policyId       String
+  acknowledgedAt DateTime @default(now())
+  ip             String?
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  policy ProviderPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, policyId])
+  @@map("policy_acknowledgements")
+}
+
+model Subscription {
+  id                          String        @id @default(cuid())
+  providerId                  String
+  companyId                   String
+  name                        String
+  type                        String
+  accountOwner                String
+  billingPeriod               BillingPeriod
+  purchasePrice               Decimal       @db.Decimal(14, 2)
+  renewalPrice                Decimal?      @db.Decimal(14, 2)
+  currency                    String        @default("USD")
+  startDate                   DateTime
+  expirationDate              DateTime
+  renewalDate                 DateTime?
+  paymentStatus               PaymentStatus @default(PAID)
+  autoRenew                   Boolean       @default(false)
+  seatsTotal                  Int           @default(1)
+  apiAvailable                Boolean       @default(false)
+  creditsAvailable            Int?
+  usageLimits                 String?
+  connectionId                String?
+  licensingRestrictions       String?
+  coveredCompanyIds           String[]      @default([])
+  multiEntityLicenseConfirmed Boolean       @default(false)
+  notes                       String?
+  deletedAt                   DateTime?
+  createdAt                   DateTime      @default(now())
+  updatedAt                   DateTime      @updatedAt
+
+  provider Provider           @relation(fields: [providerId], references: [id])
+  company  Company            @relation(fields: [companyId], references: [id])
+  seats    SubscriptionSeat[]
+
+  @@index([companyId])
+  @@index([providerId])
+  @@index([expirationDate])
+  @@map("subscriptions")
+}
+
+model SubscriptionSeat {
+  id             String    @id @default(cuid())
+  subscriptionId String
+  userId         String
+  assignedById   String?
+  assignedAt     DateTime  @default(now())
+  releasedAt     DateTime?
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([subscriptionId, releasedAt])
+  @@index([userId])
+  @@map("subscription_seats")
+}
+
+// ───────────────────────── Projects & assets ─────────────────────────
+
+model Project {
+  id           String        @id @default(cuid())
+  companyId    String
+  departmentId String?
+  code         String
+  name         String
+  description  String?
+  clientName   String?
+  status       ProjectStatus @default(ACTIVE)
+  startDate    DateTime?
+  endDate      DateTime?
+  createdById  String?
+  deletedAt    DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  company    Company         @relation(fields: [companyId], references: [id])
+  department Department?     @relation(fields: [departmentId], references: [id])
+  members    ProjectMember[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@map("projects")
+}
+
+model ProjectMember {
+  projectId String
+  userId    String
+  role      String   @default("member")
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+model Asset {
+  id             String     @id @default(cuid())
+  companyId      String
+  projectId      String?
+  uploadedById   String
+  kind           AssetKind
+  title          String
+  description    String?
+  tags           String[]   @default([])
+  storageKey     String     @unique
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  checksum       String
+  scanStatus     ScanStatus @default(PENDING)
+  providerKey    String?
+  sourceUrl      String?
+  retentionUntil DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, kind])
+  @@index([projectId])
+  @@map("assets")
+}
+
+model AssetLicense {
+  id                 String    @id @default(cuid())
+  companyId          String
+  projectId          String?
+  providerKey        String
+  licenseHolder      String
+  resourceId         String
+  resourceTitle      String?
+  licenseType        String
+  licenseDate        DateTime
+  expiresAt          DateTime?
+  usageRestrictions  String?
+  sourceUrl          String
+  certificateAssetId String?
+  downloadRequestId  String?   @unique
+  registeredById     String
+  notes              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([companyId, providerKey])
+  @@index([projectId])
+  @@map("asset_licenses")
+}
+
+model Favorite {
+  id           String   @id @default(cuid())
+  userId       String
+  providerKey  String
+  resourceId   String
+  resourceType String?
+  title        String
+  previewUrl   String?
+  sourceUrl    String?
+  projectId    String?
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, providerKey, resourceId])
+  @@index([userId, projectId])
+  @@map("favorites")
+}
+
+// ───────────────────────── Downloads ─────────────────────────
+
+model DownloadRequest {
+  id                 String           @id @default(cuid())
+  userId             String
+  companyId          String
+  departmentId       String?
+  projectId          String?
+  providerKey        String
+  connectionId       String?
+  subscriptionId     String?
+  resourceId         String
+  resourceTitle      String
+  resourceUrl        String
+  resourceType       String?
+  fileFormat         String?
+  fileSizeBytes      BigInt?
+  estimatedCredits   Int              @default(0)
+  actualCredits      Int?
+  workflow           DownloadWorkflow
+  status             DownloadStatus
+  approvalStatus     ApprovalStatus   @default(NOT_REQUIRED)
+  approvalRequestId  String?
+  idempotencyKey     String
+  reservationGroupId String?
+  licenseId          String?
+  justification      String?
+  failureReason      String?
+  reportedAt         DateTime?
+  completedAt        DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  transactions DownloadTransaction[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([companyId, createdAt])
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([userId, providerKey, resourceId])
+  @@map("download_requests")
+}
+
+model DownloadTransaction {
+  id                String   @id @default(cuid())
+  downloadRequestId String
+  userId            String
+  companyId         String
+  providerKey       String
+  success           Boolean
+  creditsCharged    Int      @default(0)
+  providerReference String?
+  fileType          String?
+  fileSizeBytes     BigInt?
+  deliveredVia      String
+  error             String?
+  executedAt        DateTime @default(now())
+
+  request DownloadRequest @relation(fields: [downloadRequestId], references: [id], onDelete: Cascade)
+
+  @@index([downloadRequestId])
+  @@index([companyId, executedAt])
+  @@map("download_transactions")
+}
+
+// ───────────────────────── AI generation ─────────────────────────
+
+model GenerationJob {
+  id                 String           @id @default(cuid())
+  userId             String
+  companyId          String
+  departmentId       String?
+  projectId          String?
+  providerKey        String
+  connectionId       String
+  type               GenerationType
+  model              String
+  prompt             String?
+  params             Json             @default("{}")
+  referenceAssetIds  String[]         @default([])
+  aspectRatio        String?
+  resolution         String?
+  numOutputs         Int              @default(1)
+  estimatedCredits   Int              @default(0)
+  actualCredits      Int?
+  status             GenerationStatus
+  progress           Int              @default(0)
+  providerTaskId     String?
+  isMock             Boolean          @default(false)
+  idempotencyKey     String
+  reservationGroupId String?
+  approvalRequestId  String?
+  error              String?
+  pollCount          Int              @default(0)
+  submittedAt        DateTime?
+  completedAt        DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  outputs GenerationOutput[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([companyId, createdAt])
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([providerTaskId])
+  @@map("generation_jobs")
+}
+
+model GenerationOutput {
+  id         String   @id @default(cuid())
+  jobId      String
+  index      Int
+  assetId    String?
+  storageKey String?
+  mimeType   String?
+  sizeBytes  Int?
+  text       String?
+  createdAt  DateTime @default(now())
+
+  job GenerationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, index])
+  @@map("generation_outputs")
+}
+
+// ───────────────────────── Credits & budgets ─────────────────────────
+
+/// Internal allocation account. Balances are INTERNAL allocations, never the provider's real balance.
+model CreditAccount {
+  id                  String          @id @default(cuid())
+  organizationId      String
+  ownerType           CreditOwnerType
+  ownerId             String
+  balance             Int             @default(0)
+  reserved            Int             @default(0)
+  monthlyAllocation   Int             @default(0)
+  dailyLimit          Int?
+  monthlyLimit        Int?
+  lowBalanceThreshold Int?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  transactions CreditTransaction[]
+
+  @@unique([ownerType, ownerId])
+  @@index([organizationId])
+  @@map("credit_accounts")
+}
+
+/// Append-only ledger. `amount` is the signed effect on balance, `reservedDelta` the signed effect on reserved.
+model CreditTransaction {
+  id                String             @id @default(cuid())
+  accountId         String
+  type              CreditTxType
+  amount            Int
+  reservedDelta     Int                @default(0)
+  balanceAfter      Int
+  reservedAfter     Int
+  reservationStatus ReservationStatus?
+  groupId           String?
+  referenceType     String?
+  referenceId       String?
+  providerKey       String?
+  isEstimate        Boolean            @default(false)
+  description       String?
+  actorId           String?
+  expiresAt         DateTime?
+  createdAt         DateTime           @default(now())
+
+  account CreditAccount @relation(fields: [accountId], references: [id])
+
+  @@index([accountId, createdAt])
+  @@index([groupId])
+  @@index([referenceType, referenceId])
+  @@map("credit_transactions")
+}
+
+/// Monthly money budget and optional provider-specific caps for a scope.
+model BudgetAllocation {
+  id                String          @id @default(cuid())
+  organizationId    String
+  scopeType         CreditOwnerType
+  scopeId           String
+  providerKey       String          @default("*")
+  period            String
+  currency          String          @default("AED")
+  amount            Decimal         @db.Decimal(14, 2)
+  creditLimit       Int?
+  downloadLimit     Int?
+  alertThresholdPct Int             @default(80)
+  notes             String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@unique([scopeType, scopeId, providerKey, period])
+  @@index([organizationId, period])
+  @@map("budget_allocations")
+}
+
+model UsageRecord {
+  id             String    @id @default(cuid())
+  organizationId String
+  companyId      String
+  departmentId   String?
+  userId         String
+  projectId      String?
+  providerKey    String?
+  type           UsageType
+  credits        Int       @default(0)
+  costAmount     Decimal?  @db.Decimal(14, 4)
+  costCurrency   String?
+  costIsEstimate Boolean   @default(true)
+  /// True when produced through a MOCK connection: simulated, never real provider usage.
+  isMock         Boolean   @default(false)
+  success        Boolean   @default(true)
+  referenceType  String?
+  referenceId    String?
+  metadata       Json      @default("{}")
+  occurredAt     DateTime  @default(now())
+
+  @@index([companyId, occurredAt])
+  @@index([userId, occurredAt])
+  @@index([departmentId, occurredAt])
+  @@index([providerKey, occurredAt])
+  @@index([type, occurredAt])
+  @@index([projectId])
+  @@map("usage_records")
+}
+
+// ───────────────────────── Approvals ─────────────────────────
+
+model ApprovalRule {
+  id                String        @id @default(cuid())
+  organizationId    String
+  name              String
+  type              ApprovalType
+  priority          Int           @default(100)
+  enabled           Boolean       @default(true)
+  companyId         String?
+  departmentId      String?
+  userId            String?
+  providerKey       String?
+  subscriptionId    String?
+  resourceType      String?
+  projectId         String?
+  minCreditCost     Int?
+  minMonthlyCredits Int?
+  autoApprove       Boolean       @default(false)
+  approverRoleKey   String?
+  approverUserId    String?
+  expiresAfterHours Int           @default(72)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([organizationId, type, enabled, priority])
+  @@map("approval_rules")
+}
+
+model ApprovalRequest {
+  id              String         @id @default(cuid())
+  organizationId  String
+  companyId       String
+  departmentId    String?
+  requesterId     String
+  type            ApprovalType
+  status          ApprovalStatus @default(PENDING)
+  ruleId          String?
+  approverRoleKey String?
+  approverUserId  String?
+  subjectType     String
+  subjectId       String
+  title           String
+  summary         String?
+  creditCost      Int            @default(0)
+  payload         Json           @default("{}")
+  expiresAt       DateTime?
+  decidedAt       DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  decisions ApprovalDecision[]
+
+  @@index([companyId, status])
+  @@index([requesterId])
+  @@index([status, expiresAt])
+  @@index([subjectType, subjectId])
+  @@map("approval_requests")
+}
+
+model ApprovalDecision {
+  id                String         @id @default(cuid())
+  approvalRequestId String
+  actorId           String?
+  fromStatus        ApprovalStatus
+  toStatus          ApprovalStatus
+  comment           String?
+  createdAt         DateTime       @default(now())
+
+  request ApprovalRequest @relation(fields: [approvalRequestId], references: [id], onDelete: Cascade)
+
+  @@index([approvalRequestId])
+  @@map("approval_decisions")
+}
+
+// ───────────────────────── Notifications, audit, settings ─────────────────────────
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  severity  String    @default("info")
+  title     String
+  body      String
+  link      String?
+  data      Json      @default("{}")
+  dedupeKey String?   @unique
+  readAt    DateTime?
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+/// Append-only. UPDATE/DELETE are blocked by a database trigger (see migration).
+model AuditLog {
+  id             String      @id @default(cuid())
+  organizationId String
+  companyId      String?
+  actorId        String?
+  actorEmail     String?
+  action         String
+  targetType     String?
+  targetId       String?
+  changes        Json?
+  result         AuditResult @default(SUCCESS)
+  requestId      String?
+  ip             String?
+  userAgent      String?
+  createdAt      DateTime    @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([companyId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  id             String   @id @default(cuid())
+  organizationId String
+  key            String
+  value          Json
+  isSecret       Boolean  @default(false)
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, key])
+  @@map("system_settings")
+}
+
+model ScheduledReport {
+  id             String          @id @default(cuid())
+  organizationId String
+  createdById    String
+  name           String
+  reportKey      String
+  filters        Json            @default("{}")
+  format         String          @default("xlsx")
+  frequency      ReportFrequency
+  recipients     String[]
+  enabled        Boolean         @default(true)
+  lastRunAt      DateTime?
+  nextRunAt      DateTime
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([enabled, nextRunAt])
+  @@map("scheduled_reports")
+}

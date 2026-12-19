@@ -1,0 +1,29 @@
+{
+  "name": "ist-creative-hub",
+  "private": true,
+  "version": "1.0.0",
+  "description": "IST Creative Hub \u2014 internal enterprise platform for creative subscriptions, licensed assets and AI creative services",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @ich/api dev",
+    "dev:worker": "pnpm --filter @ich/api dev:worker",
+    "dev:web": "pnpm --filter @ich/web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:migrate": "pnpm --filter @ich/api db:migrate",
+    "db:deploy": "pnpm --filter @ich/api db:deploy",
+    "db:seed": "pnpm --filter @ich/api db:seed"
+  },
+  "pnpm": {
+    "overrides": {
+      "unzipper": "^0.12.5",
+      "deepmerge-ts": "^8.0.0",
+      "effect": "^3.22.1"
+    }
+  }
+}

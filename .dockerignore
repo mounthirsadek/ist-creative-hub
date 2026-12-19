@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+.git
+docs/screenshots
+apps/api/storage
+apps/web/e2e
+apps/web/test-results
+apps/web/playwright-report
+*.log

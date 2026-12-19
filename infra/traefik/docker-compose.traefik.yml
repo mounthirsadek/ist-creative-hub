@@ -1,0 +1,56 @@
+# Alternative to the Nginx profile: Traefik with automatic Let's Encrypt certificates.
+#   docker compose -f docker-compose.yml -f infra/traefik/docker-compose.traefik.yml up -d
+# Requires APP_DOMAIN and ACME_EMAIL in .env and ports 80/443 reachable (not needed with Cloudflare Tunnel).
+services:
+  traefik:
+    image: traefik:v3.2
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=ist-creative-hub_edge
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.le.acme.tlschallenge=true
+      - --certificatesresolvers.le.acme.email=${ACME_EMAIL:?set ACME_EMAIL}
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --accesslog=true
+      - --accesslog.format=json
+    ports: ["80:80", "443:443"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik-acme:/letsencrypt
+    networks: [edge]
+
+  web:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.ich-web.rule=Host(`${APP_DOMAIN:?set APP_DOMAIN}`)
+      - traefik.http.routers.ich-web.entrypoints=websecure
+      - traefik.http.routers.ich-web.tls.certresolver=le
+      - traefik.http.routers.ich-web.middlewares=ich-headers
+      - traefik.http.services.ich-web.loadbalancer.server.port=3000
+      - traefik.http.middlewares.ich-headers.headers.stsSeconds=31536000
+      - traefik.http.middlewares.ich-headers.headers.stsIncludeSubdomains=true
+      - traefik.http.middlewares.ich-headers.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.ich-headers.headers.referrerPolicy=strict-origin-when-cross-origin
+
+  api:
+    labels:
+      - traefik.enable=true
+      # /metrics is deliberately not routed.
+      - traefik.http.routers.ich-api.rule=Host(`${APP_DOMAIN}`) && (PathPrefix(`/api/`) || PathPrefix(`/health/`))
+      - traefik.http.routers.ich-api.entrypoints=websecure
+      - traefik.http.routers.ich-api.tls.certresolver=le
+      - traefik.http.routers.ich-api.priority=100
+      - traefik.http.routers.ich-api.middlewares=ich-headers,ich-ratelimit,ich-body
+      - traefik.http.services.ich-api.loadbalancer.server.port=4000
+      - traefik.http.middlewares.ich-ratelimit.ratelimit.average=20
+      - traefik.http.middlewares.ich-ratelimit.ratelimit.burst=60
+      - traefik.http.middlewares.ich-body.buffering.maxRequestBodyBytes=115343360
+
+volumes:
+  traefik-acme:

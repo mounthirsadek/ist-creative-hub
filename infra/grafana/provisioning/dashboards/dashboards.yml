@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: IST Creative Hub
+    folder: IST Creative Hub
+    type: file
+    options: { path: /var/lib/grafana/dashboards }

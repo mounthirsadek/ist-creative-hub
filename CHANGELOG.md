@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to IST Creative Hub. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
+follow [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] — 2026-12-18
+First release.
+
+### Added
+- **Organisation**: multi-company model (IST Group, IST Markets, IST Real Estate, IST Securities) with departments,
+  projects and strict per-company data isolation.
+- **Identity**: e-mail + password (argon2id), TOTP two-factor with recovery codes, OpenID Connect single sign-on
+  (Microsoft Entra ID, Google Workspace and other OIDC providers), rotating refresh tokens with reuse detection, account
+  lockout, immediate session revocation on suspension.
+- **Access control**: 38 permissions, 11 predefined roles, custom roles, scope-aware backend enforcement, provider
+  access grants per company / department / employee, versioned usage-policy acknowledgement.
+- **Provider framework**: adapter interface with declared capabilities and a ten-step connection wizard.
+  - Envato Elements — compliant manual workflow (seats, URL submission, approval, employee-reported download, licence record).
+  - Freepik (stock) and Magnific AI — official API adapters; unverified models disabled by default.
+  - Mock stock and AI adapters, clearly labelled, for demonstration and automated tests.
+- **Subscription centre**: plans, seats, renewal reminders (30/15/7/3/1 days), cost insights, idle-seat detection,
+  purchase requests.
+- **Creative Resource Centre**: cross-provider search, resource details, favourites, recent items.
+- **Downloads**: idempotent requests, duplicate detection, approvals, one-time provider links, licence records.
+- **AI Workspace**: asynchronous jobs (image, video, upscale, background removal, expand, edit, prompt enhancement where
+  the provider supports them), progress, cancellation before submission, manual retry only.
+- **Credits and budgets**: hierarchical accounts with nested caps, reserve → settle / release, append-only ledger,
+  monthly cycle, temporary allocations, transfers, adjustments, budgets with alerts, AED / USD / EUR.
+- **Approvals**: rule engine, segregation of duties, expiry.
+- **Assets and licences**: private object storage, content-type verification, malware scanning, signed links, licence
+  register with certificates.
+- **Dashboards and reports**: administrator and employee dashboards from live records; 13 reports with CSV / Excel /
+  PDF export and scheduled delivery; demonstration data flagged and filterable.
+- **Notifications**: in-app, e-mail, Slack / Teams webhook, de-duplicated.
+- **Audit**: append-only audit log enforced by database triggers.
+- **Web application**: English (LTR) and Arabic (RTL), light and dark themes, responsive layout.
+- **Operations**: Dockerfiles, Compose stack (PostgreSQL, Redis, MinIO, ClamAV, Nginx, Prometheus, Grafana), Traefik
+  overlay, Coolify and Cloudflare Zero Trust instructions, health checks, metrics, OpenTelemetry tracing, backup and
+  restore scripts, first-administrator CLI, CI workflow.
+- **Documentation**: requirements, architecture, database design and ERD, provider integrations, subscriptions, credit
+  accounting, security, UI/UX design system, API reference (OpenAPI), deployment, testing report, licence compliance,
+  administrator, employee and troubleshooting guides.
+
+### Known limitations
+See `docs/TESTING-REPORT.md` and the "Known limitations" section of `README.md`.

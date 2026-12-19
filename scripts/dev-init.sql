@@ -1,0 +1,1 @@
+CREATE DATABASE ich_test OWNER ich;

@@ -91,7 +91,7 @@ export function DataTable<T>({ columns, rows, rowKey, loading, error, onRetry, c
                       </th>
                     );
                   })}
-                  {rowActions ? <th scope="col" className="w-12 px-2"><span className="sr-only">{t('common.actions')}</span></th> : null}
+                  {rowActions ? <th scope="col" className="sticky end-0 z-[1] w-12 bg-surface-2 px-2 shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.15)] rtl:shadow-[8px_0_8px_-8px_rgb(0_0_0/0.15)]"><span className="sr-only">{t('common.actions')}</span></th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -116,7 +116,7 @@ export function DataTable<T>({ columns, rows, rowKey, loading, error, onRetry, c
                             {c.cell(row)}
                           </td>
                         ))}
-                        {rowActions ? <td className="px-2 py-1 text-end" onClick={(e) => e.stopPropagation()}>{rowActions(row)}</td> : null}
+                        {rowActions ? <td className="sticky end-0 z-[1] bg-surface px-2 py-1 text-end shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.15)] rtl:shadow-[8px_0_8px_-8px_rgb(0_0_0/0.15)]" onClick={(e) => e.stopPropagation()}>{rowActions(row)}</td> : null}
                       </tr>
                     ))}
               </tbody>

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/).
 - API image failed to build and `migrate` could not run: the Prisma CLI was missing from the production bundle and `npx`
   fetched an incompatible major version. It is now a pinned production dependency.
 - Worker and ClamAV had no outbound network, so provider jobs, e-mail and signature updates could not work.
+- Storage declares port 9000, so Coolify can route the files domain even when it drops the port from the URL.
 ### Changed
 - Bundled object storage is now VersityGW (services `storage`, `storage-init`; volume `storage-data`): the MinIO images are no longer
   available on Docker Hub. Backup and restore use the AWS CLI.

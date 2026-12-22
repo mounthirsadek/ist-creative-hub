@@ -113,6 +113,7 @@ services:
       VGW_PORT: ":9000"
       VGW_REGION: ${S3_REGION:-us-east-1}
       VGW_HEALTH: /healthz
+    expose: ["9000"]   # the image declares no port; Traefik (Coolify) needs this to route the files domain
     volumes: ["storage-data:/data"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/healthz"]

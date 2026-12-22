@@ -16,3 +16,7 @@ test-results
 backups
 *.tar.gz
 dump.rdb
+
+# MCP client config: contains API tokens
+.mcp.json
+*.mcp.json

@@ -582,7 +582,7 @@
     "noProvidersBody": "Your account has not been granted access to a resource provider yet. Ask your administrator.",
     "startTitle": "Search to get started",
     "startBody": "Enter a keyword to search every provider available to you.",
-    "nResults": "{n} results",
+    "nResults": "Showing {shown} here · {n} matches in the provider’s library",
     "searchStatus": {
       "ok": "Results available",
       "unsupported": "Manual search",
@@ -601,7 +601,8 @@
     "submitRequest": "Submit request",
     "linkLabel": "Open from a link",
     "linkHint": "Paste the page address of an image from magnific.com or freepik.com. It opens here, ready to download.",
-    "linkOpen": "Open"
+    "linkOpen": "Open",
+    "perPage": "Images per page"
   },
   "favorites": {
     "subtitle": "Resources you saved for later.",

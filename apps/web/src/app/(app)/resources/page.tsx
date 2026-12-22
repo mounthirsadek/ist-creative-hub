@@ -23,6 +23,9 @@ import { usePolicyAck } from '@/components/policy-ack';
 import { cn } from '@/lib/cn';
 
 const TYPES = ['photo', 'vector', 'psd', 'template', 'icon', 'video'];
+/** Only one small page is requested at a time, and browsing stops after MAX_PAGES: a better keyword beats page 5,000. */
+const PAGE_SIZES = [12, 24, 48];
+const MAX_PAGES = 10;
 const ORIENTATIONS = ['landscape', 'portrait', 'square', 'panoramic'];
 
 interface Criteria { term: string; providers: string[]; type: string; orientation: string; license: string; order: string }
@@ -35,6 +38,7 @@ export default function ResourcesPage() {
   const [form, setForm] = useState<Criteria>({ term: '', providers: [], type: '', orientation: '', license: '', order: 'relevance' });
   const [criteria, setCriteria] = useState<Criteria | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [selected, setSelected] = useState<ResourceRef | null>(null);
   const [manualFor, setManualFor] = useState<string | null>(null);
   const [link, setLink] = useState('');
@@ -44,7 +48,7 @@ export default function ResourcesPage() {
   const usable = (providers.data ?? []).filter((p) => p.available && (p.mode === 'MANUAL' || p.capabilities?.search !== 'unsupported'));
   const search = useApiQuery<SearchResponse>(
     criteria ? '/resources/search' : null,
-    criteria ? { term: criteria.term, providers: criteria.providers.join(',') || undefined, type: criteria.type || undefined, orientation: criteria.orientation || undefined, license: criteria.license || undefined, order: criteria.order, page, limit: 24 } : undefined,
+    criteria ? { term: criteria.term, providers: criteria.providers.join(',') || undefined, type: criteria.type || undefined, orientation: criteria.orientation || undefined, license: criteria.license || undefined, order: criteria.order, page, limit: pageSize } : undefined,
     { placeholderData: (prev) => prev },
   );
   const recent = useApiQuery<{ providerKey: string; id: string; type: string | null; title: string; sourceUrl: string | null; previewUrl: string | null }[]>('/resources/recent');
@@ -71,7 +75,7 @@ export default function ResourcesPage() {
     }
   };
   const pending = usable.filter((p) => p.pendingPolicies.length > 0);
-  const totalPages = Math.max(1, ...(search.data?.results ?? []).map((r) => r.totalPages ?? 1));
+  const totalPages = Math.min(MAX_PAGES, Math.max(1, ...(search.data?.results ?? []).map((r) => r.totalPages ?? 1)));
 
   return (
     <>
@@ -86,11 +90,12 @@ export default function ResourcesPage() {
             </div>
             <Button type="submit" size="lg" disabled={!form.term.trim()} loading={search.isFetching} data-testid="resource-search-submit">{t('resources.search')}</Button>
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Field id={`${uid}-type`} label={t('resources.type')}><Select id={`${uid}-type`} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} placeholder={t('common.all')} options={TYPES.map((v) => ({ value: v, label: t(`resources.types.${v}`) }))} /></Field>
             <Field id={`${uid}-orient`} label={t('resources.orientation')}><Select id={`${uid}-orient`} value={form.orientation} onChange={(e) => setForm({ ...form, orientation: e.target.value })} placeholder={t('common.all')} options={ORIENTATIONS.map((v) => ({ value: v, label: t(`resources.orientations.${v}`) }))} /></Field>
             <Field id={`${uid}-lic`} label={t('resources.licenseFilter')}><Select id={`${uid}-lic`} value={form.license} onChange={(e) => setForm({ ...form, license: e.target.value })} placeholder={t('common.all')} options={[{ value: 'free', label: t('resources.free') }, { value: 'premium', label: t('resources.premium') }]} /></Field>
             <Field id={`${uid}-order`} label={t('resources.sortBy')}><Select id={`${uid}-order`} value={form.order} onChange={(e) => setForm({ ...form, order: e.target.value })} options={[{ value: 'relevance', label: t('resources.relevance') }, { value: 'recent', label: t('resources.recent') }]} /></Field>
+            <Field id={`${uid}-size`} label={t('resources.perPage')}><Select id={`${uid}-size`} value={String(pageSize)} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }} options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))} data-testid="resource-page-size" /></Field>
           </div>
           {usable.length > 1 ? (
             <fieldset className="mt-4">
@@ -179,7 +184,7 @@ function ProviderSection({ result, onSelect, onManual }: { result: SearchProvide
     <Card data-testid={`results-${result.providerKey}`} data-status={result.status}>
       <CardHeader
         title={<span className="flex flex-wrap items-center gap-2">{result.providerName}{result.isMock ? <MockBadge label={t('common.mock')} /> : null}</span>}
-        description={result.status === 'ok' ? (count !== null ? t('resources.nResults', { n: count }) : undefined) : undefined}
+        description={result.status === 'ok' ? (count !== null ? t('resources.nResults', { shown: result.items.length, n: count }) : undefined) : undefined}
         action={result.status !== 'ok' ? <StatusBadge status={result.status === 'unsupported' ? 'manual' : result.status === 'unavailable' ? 'warning' : 'error'} label={t(`resources.searchStatus.${result.status}`)} /> : undefined}
       />
       <CardBody>

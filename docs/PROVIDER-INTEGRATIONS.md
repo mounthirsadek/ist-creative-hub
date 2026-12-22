@@ -104,6 +104,9 @@ planning numbers, not provider prices** — set real values in wizard step 7 fro
   - offers **manual reconciliation**: Finance records the balance shown in the provider dashboard
     (*Integrations → connection → Reconcile*), which is displayed with its date and never presented as live data.
 
+- Searches and item details are free (provider documentation, December 2026). Stock downloads: Premium, Premium+ and Pro plans
+  use no credits but are capped at 100 a day; Business and Enterprise have no cap and each download spends credits.
+
 ### Safety rules built into the client
 - Keys are attached server-side only, stored encrypted, never logged, never returned by the API (only `••••1234`).
 - `POST` is never retried; the download `GET` is never retried; other `GET`s are retried once.

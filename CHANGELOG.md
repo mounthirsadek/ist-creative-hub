@@ -6,6 +6,7 @@ follow [Semantic Versioning](https://semver.org/).
 ## [1.0.1] — 2026-12-22
 ### Added
 - **Open from a link**: paste an item address from magnific.com or freepik.com to open it with its download button.
+- Search loads 12 items per page (24 or 48 on request) and at most 10 pages; the provider's total is labelled as such.
 ### Fixed
 - API image failed to build and `migrate` could not run: the Prisma CLI was missing from the production bundle and `npx`
   fetched an incompatible major version. It is now a pinned production dependency.

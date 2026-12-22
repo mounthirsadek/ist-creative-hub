@@ -18,7 +18,8 @@ export function proxy(request: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
     // Inline style attributes are required by the charting and positioning primitives; no inline <script> is allowed.
     `style-src 'self' 'unsafe-inline'`,
-    `img-src 'self' data: blob: ${assetOrigins}`.trim(),
+    // Stock previews come from the provider's CDNs, whose host names are not documented and can change, so any https image is allowed.
+    `img-src 'self' data: blob: https: ${assetOrigins}`.trim(),
     `media-src 'self' blob: ${assetOrigins}`.trim(),
     `font-src 'self' data:`,
     `connect-src 'self'${isDev ? ' ws: wss:' : ''}`,

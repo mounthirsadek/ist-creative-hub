@@ -3,6 +3,9 @@ import { MagnificClient } from './magnific.client';
 
 type ClientFactory = (ctx: AdapterContext) => MagnificClient;
 
+/** The provider may return `http://` links: they are requested over https, and any other scheme is dropped. */
+const httpsUrl = (url: unknown): string | null => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url.replace(/^http:/i, 'https:') : null);
+
 /**
  * Freepik stock content through the unified Magnific API.
  *
@@ -77,6 +80,25 @@ export class FreepikStockAdapter implements ProviderAdapter {
     return type === 'icon' ? 'icons' : type === 'video' ? 'videos' : 'resources';
   }
 
+  /** Reads the resource number from an item page address, e.g. `https://www.freepik.com/free-photo/white-t-shirt_15667327.htm`. */
+  parseResourceUrl(url: string) {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new ProviderError('BAD_REQUEST', 'Enter a valid Magnific or Freepik item link');
+    }
+    if (parsed.protocol !== 'https:' || !/(^|\.)(freepik|magnific)\.com$/.test(parsed.hostname)) throw new ProviderError('BAD_REQUEST', 'The link must be an https page on magnific.com or freepik.com');
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    const match = /^(?:(.+)[_-])?(\d{3,15})(?:\.html?)?$/.exec(segments[segments.length - 1] ?? '');
+    if (!match || segments.length < 2) throw new ProviderError('BAD_REQUEST', 'This is not the page of a single item. Open the image on the website and copy the link from the address bar (it ends with a number, like name_12345.htm)');
+    const section = segments.slice(0, -1).join('/');
+    const type = /video/i.test(section) ? 'video' : /icon/i.test(section) ? 'icon' : undefined;
+    let slug = match[1] ?? '';
+    try { slug = decodeURIComponent(slug); } catch { /* keep the raw text */ }
+    return { resourceId: match[2], title: slug.replace(/[-_]+/g, ' ').trim() || `Resource ${match[2]}`, canonicalUrl: `${parsed.origin}${parsed.pathname}`, type };
+  }
+
   async search(ctx: AdapterContext, q: SearchQuery): Promise<SearchResult> {
     const kind = this.kind(q.type);
     const query: Record<string, string | number | undefined> = { term: q.term, page: q.page, order: q.order === 'recent' ? 'recent' : 'relevance' };
@@ -103,7 +125,7 @@ export class FreepikStockAdapter implements ProviderAdapter {
       id: String(r.id),
       title: r.title ?? r.name ?? `Resource ${r.id}`,
       type: kind === 'icons' ? 'icon' : kind === 'videos' ? 'video' : r.image?.type ?? r.type ?? 'photo',
-      previewUrl: typeof preview === 'string' && preview.startsWith('https://') ? preview : null,
+      previewUrl: httpsUrl(preview),
       sourceUrl: typeof r.url === 'string' ? r.url : `https://www.freepik.com/`,
       premium,
       orientation: r.image?.orientation ?? r.orientation ?? null,
@@ -133,8 +155,8 @@ export class FreepikStockAdapter implements ProviderAdapter {
     const path = kind === 'resources' && opts.format ? `/v1/resources/${safeId}/download/${encodeURIComponent(opts.format)}` : `/v1/${kind}/${safeId}/download`;
     const res = await this.client(ctx).get<any>(path, kind === 'icons' && opts.format ? { format: opts.format } : undefined, 'download', 0);
     const data = Array.isArray(res?.data) ? res.data[0] : res?.data ?? res;
-    const url = data?.url ?? data?.signed_url;
-    if (typeof url !== 'string' || !url.startsWith('https://')) throw new ProviderError('PROVIDER_ERROR', 'The provider did not return a download URL');
+    const url = httpsUrl(data?.url ?? data?.signed_url);
+    if (!url) throw new ProviderError('PROVIDER_ERROR', 'The provider did not return a download URL');
     return { url, fileName: data.filename ?? undefined, format: opts.format, providerReference: id };
   }
 }

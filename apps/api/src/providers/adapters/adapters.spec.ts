@@ -70,14 +70,32 @@ describe('MagnificClient', () => {
 describe('FreepikStockAdapter (documented endpoints, mocked HTTP)', () => {
   const adapter = (fetchImpl: typeof fetch) => new FreepikStockAdapter(() => client(fetchImpl));
 
-  it('maps search results and drops non-https previews', async () => {
+  it('maps search results', async () => {
     const s = scripted([json({ data: [{ id: 1, title: 'Skyline', url: 'https://www.freepik.com/x', image: { type: 'photo', orientation: 'horizontal', source: { url: 'https://img.freepik.com/a.jpg' } }, licenses: [{ type: 'premium' }], author: { name: 'A' } }, { id: 2, title: 'Odd', image: { source: { url: 'http://insecure/a.jpg' } } }], meta: { current_page: 1, last_page: 9, total: 200 } })]);
     const res = await adapter(s.fetchImpl).search!(ctx, { term: 'skyline', page: 1, limit: 24, type: 'photo', orientation: 'landscape' } as any);
     expect(s.calls[0].url).toContain('/v1/resources?term=skyline');
     expect(s.calls[0].url).toContain('filters%5Bcontent_type%5D%5Bphoto%5D=1');
     expect(res.items[0]).toMatchObject({ id: '1', title: 'Skyline', premium: true, previewUrl: 'https://img.freepik.com/a.jpg', providerKey: 'freepik' });
-    expect(res.items[1].previewUrl).toBeNull();
+    expect(res.items[1].previewUrl).toBe('https://insecure/a.jpg');
     expect(res.totalPages).toBe(9);
+  });
+
+  it('reads the item number from official links and rejects everything else', () => {
+    const parse = (u: string) => adapter(scripted([]).fetchImpl).parseResourceUrl!(u);
+    expect(parse('https://www.freepik.com/free-photo/white-t-shirts_15667327.htm#fromView=search')).toEqual({ resourceId: '15667327', title: 'white t shirts', canonicalUrl: 'https://www.freepik.com/free-photo/white-t-shirts_15667327.htm', type: undefined });
+    expect(parse('https://www.magnific.com/premium-psd/mockup_17860378.htm?x=1')).toMatchObject({ resourceId: '17860378' });
+    expect(parse('https://www.freepik.com/free-video/city_1566735')).toMatchObject({ resourceId: '1566735', type: 'video' });
+    expect(parse('https://www.freepik.com/free-icon/car_770011.htm')).toMatchObject({ resourceId: '770011', type: 'icon' });
+    for (const bad of ['x', 'http://www.freepik.com/free-photo/a_12345.htm', 'https://freepik.com.evil.io/free-photo/a_12345.htm', 'https://evilfreepik.com/free-photo/a_12345.htm', 'https://www.magnific.com/photos/team', 'https://www.magnific.com/12345'])
+      expect(() => parse(bad)).toThrow(ProviderError);
+  });
+
+  it('upgrades http links from the provider to https and drops other schemes', async () => {
+    const item = (url: string) => ({ id: 1, title: 'x', image: { source: { url } } });
+    const res = await adapter(scripted([json({ data: [item('http://cdn.example/a.jpg'), item('javascript:alert(1)')] })]).fetchImpl).search!(ctx, { term: 'x', page: 1, limit: 2 } as any);
+    expect(res.items.map((r) => r.previewUrl)).toEqual(['https://cdn.example/a.jpg', null]);
+    const ticket = await adapter(scripted([json({ data: { url: 'http://cdn.example/a.zip' } })]).fetchImpl).getDownload!(ctx, '1', { type: 'photo' });
+    expect(ticket.url).toBe('https://cdn.example/a.zip');
   });
 
   it('requests a download exactly once — no retry, because each call may consume quota', async () => {

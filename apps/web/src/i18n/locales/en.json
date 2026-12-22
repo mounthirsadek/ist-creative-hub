@@ -598,7 +598,10 @@
     "manualBody": "Paste the link to the resource on the provider's site. After approval you will download it from the official page and confirm here.",
     "resourceUrl": "Resource URL",
     "resourceUrlHint": "Must be a link on the provider's official website.",
-    "submitRequest": "Submit request"
+    "submitRequest": "Submit request",
+    "linkLabel": "Open from a link",
+    "linkHint": "Paste the page address of an image from magnific.com or freepik.com. It opens here, ready to download.",
+    "linkOpen": "Open"
   },
   "favorites": {
     "subtitle": "Resources you saved for later.",

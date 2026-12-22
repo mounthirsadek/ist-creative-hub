@@ -8,6 +8,8 @@ import { AppError } from '../common/http';
 import { PrismaService } from '../common/prisma.service';
 import { ScopeService } from '../common/scope.service';
 import { ProvidersService } from '../providers/providers.service';
+import { EnvatoElementsAdapter } from '../providers/adapters/envato-elements.adapter';
+import { FreepikStockAdapter } from '../providers/adapters/freepik-stock.adapter';
 import { ResourceSummary } from '../providers/provider.types';
 
 class SearchDto {
@@ -20,6 +22,9 @@ class SearchDto {
   @IsOptional() @IsIn(['relevance', 'recent']) order?: 'relevance' | 'recent';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit?: number;
+}
+class ResolveDto {
+  @IsString() @MaxLength(2000) url: string;
 }
 class DetailQuery {
   @IsOptional() @IsString() @MaxLength(30) type?: string;
@@ -38,6 +43,10 @@ class FavoriteDto {
 @ApiTags('Creative resources') @ApiBearerAuth()
 @Controller('resources')
 export class ResourcesController {
+  // Used for reading links only; a client is never created.
+  private readonly stockLinks = new FreepikStockAdapter(() => { throw new Error('not available'); });
+  private readonly envatoLinks = new EnvatoElementsAdapter();
+
   constructor(private readonly providers: ProvidersService, private readonly prisma: PrismaService, private readonly scope: ScopeService) {}
 
   @Get('search') @RequirePermissions('resources.search')
@@ -46,7 +55,9 @@ export class ResourcesController {
     const all = await this.prisma.provider.findMany({ where: { isActive: true } });
     const requested = q.providers?.split(',').map((s) => s.trim()).filter(Boolean);
     const results: { providerKey: string; providerName: string; status: 'ok' | 'unsupported' | 'unavailable' | 'error'; message?: string; isMock?: boolean; externalSearchUrl?: string; items: ResourceSummary[]; total: number | null; totalPages: number | null }[] = [];
-    await Promise.all(all.filter((p) => !requested || requested.includes(p.key)).map(async (p) => {
+    // AI-only providers have nothing to search. Manual providers stay: they answer with a link to the official site.
+    const searchable = (p: (typeof all)[number]) => p.integrationType === 'MANUAL' || (p.capabilities as Record<string, string> | null)?.search !== 'unsupported';
+    await Promise.all(all.filter((p) => (requested ? requested.includes(p.key) : searchable(p))).map(async (p) => {
       const base = { providerKey: p.key, providerName: p.name, items: [], total: null, totalPages: null };
       try {
         const r = await this.providers.resolve(user, p.key);
@@ -59,11 +70,26 @@ export class ResourcesController {
         results.push({ ...base, status: 'ok', isMock: r.adapter.isMock, items: found.items, total: found.total, totalPages: found.totalPages });
       } catch (err) {
         const e = err as AppError;
+        // An unfiltered search covers what the caller may use; a provider they were never granted is not a failure.
+        if (!requested && e.code === 'PROVIDER_ACCESS_NOT_GRANTED') return;
         results.push({ ...base, status: e.getStatus?.() >= 500 || e.code?.startsWith('PROVIDER_') ? 'error' : 'unavailable', message: e.message });
       }
     }));
     await this.prisma.usageRecord.create({ data: { organizationId: user.organizationId, companyId: user.companyId, departmentId: user.departmentId, userId: user.id, type: 'SEARCH', metadata: { term: q.term.slice(0, 100), providers: results.filter((r) => r.status === 'ok').map((r) => r.providerKey) } } });
     return { term: q.term, page: q.page ?? 1, results: results.sort((a, b) => a.providerName.localeCompare(b.providerName)) };
+  }
+
+  @Get('resolve') @RequirePermissions('resources.search')
+  @ApiOperation({ summary: 'Identify the resource behind an official item link. Reads the address only: nothing is fetched or charged' })
+  resolveUrl(@Query() q: ResolveDto) {
+    const url = q.url.trim();
+    const manual = /^https?:\/\/([\w-]+\.)*envato\.com\//i.test(url);
+    try {
+      const r = manual ? this.envatoLinks.parseResourceUrl(url) : this.stockLinks.parseResourceUrl(url);
+      return { providerKey: manual ? 'envato_elements' : 'freepik', id: r.resourceId, type: 'type' in r ? r.type ?? null : null, title: r.title, url: r.canonicalUrl, workflow: manual ? 'MANUAL' : 'API' };
+    } catch (err) {
+      throw new AppError(400, 'INVALID_RESOURCE_URL', (err as Error).message);
+    }
   }
 
   @Get('recent') @RequirePermissions('resources.search')

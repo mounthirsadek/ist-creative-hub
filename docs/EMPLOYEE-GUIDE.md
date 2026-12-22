@@ -19,6 +19,7 @@ You will be shown that provider's usage policy. Read it and acknowledge it; you 
 
 ## Finding and downloading assets (Workspace → Resource search)
 1. Search. Results come from every provider you are allowed to use. Filter by type, orientation, provider.
+   Already found it on magnific.com or freepik.com? Paste its page address into **Open from a link** and it opens here.
 2. Open an item to see formats, licence summary, restrictions and the **estimated** credit cost.
 3. Choose the **project** the asset is for and download.
    - If approval is required you will see "Pending approval" and be notified of the decision.

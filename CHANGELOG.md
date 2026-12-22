@@ -4,11 +4,15 @@ All notable changes to IST Creative Hub. Format: [Keep a Changelog](https://keep
 follow [Semantic Versioning](https://semver.org/).
 
 ## [1.0.1] — 2026-12-22
+### Added
+- **Open from a link**: paste an item address from magnific.com or freepik.com to open it with its download button.
 ### Fixed
 - API image failed to build and `migrate` could not run: the Prisma CLI was missing from the production bundle and `npx`
   fetched an incompatible major version. It is now a pinned production dependency.
 - Worker and ClamAV had no outbound network, so provider jobs, e-mail and signature updates could not work.
 - Storage declares port 9000, so Coolify can route the files domain even when it drops the port from the URL.
+- Stock previews were blank: `http` links from the provider are upgraded to `https` (downloads too) and the page policy allows them.
+- Search no longer lists AI-only providers or shows an error for providers the user was never granted.
 ### Changed
 - Bundled object storage is now VersityGW (services `storage`, `storage-init`; volume `storage-data`): the MinIO images are no longer
   available on Docker Hub. Backup and restore use the AWS CLI.

@@ -5,7 +5,7 @@ import { Clock, ExternalLink as ExternalIcon, Link2, Search } from 'lucide-react
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { useApiQuery } from '@/lib/query';
-import { errorMessage } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import type { ResourceSummary, SearchProviderResult, SearchResponse } from '@/lib/types';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -37,8 +37,11 @@ export default function ResourcesPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ResourceRef | null>(null);
   const [manualFor, setManualFor] = useState<string | null>(null);
+  const [link, setLink] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
 
-  const usable = (providers.data ?? []).filter((p) => p.available);
+  const usable = (providers.data ?? []).filter((p) => p.available && (p.mode === 'MANUAL' || p.capabilities?.search !== 'unsupported'));
   const search = useApiQuery<SearchResponse>(
     criteria ? '/resources/search' : null,
     criteria ? { term: criteria.term, providers: criteria.providers.join(',') || undefined, type: criteria.type || undefined, orientation: criteria.orientation || undefined, license: criteria.license || undefined, order: criteria.order, page, limit: 24 } : undefined,
@@ -49,6 +52,24 @@ export default function ResourcesPage() {
 
   const run = (c: Criteria) => { if (!c.term.trim()) return; setPage(1); setCriteria({ ...c, term: c.term.trim() }); };
   const onSubmit = (e: FormEvent) => { e.preventDefault(); run(form); };
+  /** Opens the item behind an official link: details and download for API providers, the request form for manual ones. */
+  const openLink = async (raw: string) => {
+    const url = raw.trim();
+    if (!url || linkBusy) return;
+    setLinkBusy(true);
+    setLinkError(null);
+    try {
+      const r = await api.get<{ providerKey: string; id: string; type: string | null; title: string; url: string; workflow: 'API' | 'MANUAL' }>('/resources/resolve', { url });
+      if (r.workflow === 'MANUAL') { setManualFor(r.providerKey); return; }
+      const p = providers.data?.find((x) => x.key === r.providerKey);
+      if (p?.pendingPolicies.length && !(await requestAck(p.pendingPolicies, p.name))) return;
+      setSelected({ providerKey: r.providerKey, id: r.id, type: r.type, title: r.title, sourceUrl: r.url });
+    } catch (err) {
+      setLinkError(errorMessage(err));
+    } finally {
+      setLinkBusy(false);
+    }
+  };
   const pending = usable.filter((p) => p.pendingPolicies.length > 0);
   const totalPages = Math.max(1, ...(search.data?.results ?? []).map((r) => r.totalPages ?? 1));
 
@@ -103,6 +124,25 @@ export default function ResourcesPage() {
         </form>
       </Card>
 
+      <Card className="mb-6">
+        <form onSubmit={(e) => { e.preventDefault(); void openLink(link); }} className="p-4 sm:p-5" data-testid="resource-link-form" noValidate>
+          <Field id={`${uid}-link`} label={t('resources.linkLabel')} hint={t('resources.linkHint')} error={linkError ?? undefined}>
+            <Input
+              id={`${uid}-link`} type="url" inputMode="url" dir="ltr" maxLength={2000} value={link} placeholder="https://www.magnific.com/…" aria-invalid={linkError ? true : undefined} data-testid="resource-link-input"
+              onChange={(e) => { setLink(e.target.value); setLinkError(null); }}
+              onPaste={(e) => {
+                const text = e.clipboardData.getData('text').trim();
+                if (!/^https?:\/\/\S+$/i.test(text)) return;
+                e.preventDefault();
+                setLink(text);
+                void openLink(text);
+              }}
+            />
+          </Field>
+          <Button type="submit" className="mt-3" disabled={!link.trim()} loading={linkBusy} data-testid="resource-link-submit"><Link2 aria-hidden className="size-4" />{t('resources.linkOpen')}</Button>
+        </form>
+      </Card>
+
       {pending.map((p) => (
         <Alert key={p.key} tone="warning" className="mb-4" title={t('resources.policyPendingTitle', { provider: p.name })} action={<Button size="sm" variant="outline" onClick={() => void requestAck(p.pendingPolicies, p.name)} data-testid={`ack-${p.key}`}>{t('resources.reviewPolicy')}</Button>}>
           {t('resources.policyPendingBody')}
@@ -126,7 +166,7 @@ export default function ResourcesPage() {
       )}
 
       <ResourceDetailDrawer resource={selected} onClose={() => setSelected(null)} />
-      <ManualRequestDialog providerKey={manualFor} onClose={() => setManualFor(null)} />
+      <ManualRequestDialog key={manualFor ?? 'closed'} providerKey={manualFor} initialUrl={/^https:\/\/elements\.envato\.com\//i.test(link.trim()) ? link.trim() : ''} onClose={() => setManualFor(null)} />
     </>
   );
 }
@@ -189,7 +229,7 @@ function ResourceCard({ item, isMock, onSelect }: { item: ResourceSummary; isMoc
 }
 
 /** Manual-workflow providers (no public download API): the employee pastes the official resource URL. */
-function ManualRequestDialog({ providerKey, onClose }: { providerKey: string | null; onClose: () => void }) {
+function ManualRequestDialog({ providerKey, initialUrl, onClose }: { providerKey: string | null; initialUrl: string; onClose: () => void }) {
   const { t } = useI18n();
   const uid = useId();
   const providers = useProviders();
@@ -197,7 +237,7 @@ function ManualRequestDialog({ providerKey, onClose }: { providerKey: string | n
   const projects = useMyProjects();
   const { requestAck } = usePolicyAck();
   const dl = useDownloadRequest();
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(initialUrl);
   const [projectId, setProjectId] = useState('');
   const [justification, setJustification] = useState('');
   const valid = /^https:\/\/\S+$/.test(url.trim());

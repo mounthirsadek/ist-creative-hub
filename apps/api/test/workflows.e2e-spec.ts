@@ -34,6 +34,20 @@ describe('Downloads, AI jobs and approvals', () => {
       expect(envato.status).toBe('unsupported');
       expect(envato.items).toEqual([]); // no fabricated results
       expect(envato.externalSearchUrl).toMatch(/^https:\/\/elements\.envato\.com/);
+      // AI-only and never-granted providers are left out unless they are asked for by name.
+      expect(res.body.results.map((r: any) => r.providerKey)).not.toContain('magnific');
+      expect(res.body.results.filter((r: any) => ['error', 'unavailable'].includes(r.status))).toEqual([]);
+    });
+
+    it('identifies a resource from its official link without contacting the provider', async () => {
+      const get = (url: string) => designer.get(`/resources/resolve?url=${encodeURIComponent(url)}`);
+      const stock = await get('https://www.freepik.com/free-photo/office-team_15667327.htm');
+      expect(stock.status).toBe(200);
+      expect(stock.body).toMatchObject({ providerKey: 'freepik', id: '15667327', workflow: 'API' });
+      expect((await get('https://elements.envato.com/corporate-intro-ABC123XYZ')).body).toMatchObject({ providerKey: 'envato_elements', workflow: 'MANUAL' });
+      const bad = await get('https://example.com/a_12345.htm');
+      expect(bad.status).toBe(400);
+      expect(bad.body.error.code).toBe('INVALID_RESOURCE_URL');
     });
 
     it('downloads once, charges once, records the transaction, and replays idempotently', async () => {

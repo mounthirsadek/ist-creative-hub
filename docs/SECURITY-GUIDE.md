@@ -53,7 +53,7 @@ per deployment. SAML is not implemented.
 ## 4. Input, output and transport
 - DTO validation with unknown-property rejection on every endpoint; Prisma parameterised queries; the few raw SQL
   statements are static or use bound parameters.
-- Browser protections: strict Content-Security-Policy, HSTS, `X-Content-Type-Options`, frame denial, referrer policy.
+- Browser protections: strict Content-Security-Policy (scripts by nonce; images from any https host, for stock previews), HSTS, `X-Content-Type-Options`, frame denial, referrer policy.
 - CSRF: the only cookie is the refresh cookie (`SameSite=Strict`); cookie-authenticated endpoints additionally require
   the `X-Requested-With: ich-web` header and an allowed `Origin`. All other endpoints use the bearer token.
 - CORS: exact origins from `WEB_ORIGIN` only.

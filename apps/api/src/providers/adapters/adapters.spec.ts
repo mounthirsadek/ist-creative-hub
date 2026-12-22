@@ -120,6 +120,17 @@ describe('FreepikStockAdapter (documented endpoints, mocked HTTP)', () => {
 describe('MagnificAiAdapter (documented endpoints, mocked HTTP)', () => {
   const adapter = (fetchImpl: typeof fetch) => new MagnificAiAdapter(() => client(fetchImpl));
 
+  it('verifies a new account whose task list answers 404 by confirming the key on another endpoint', async () => {
+    const verify = (...r: Response[]) => adapter(scripted(r).fetchImpl).verifyConnection({ credentials: { apiKey: 'k' }, creditRules: {} });
+    expect((await verify(json({ data: [] }))).status).toBe('CONNECTED');
+    const fresh = await verify(json({ message: 'Not found' }, 404), json({ data: [] }));
+    expect(fresh.status).toBe('CONNECTED');
+    expect(fresh.message).toContain('first generation');
+    expect((await verify(json({ message: 'Not found' }, 404), json({ message: 'x' }, 401))).status).toBe('INVALID_CREDENTIALS');
+    expect((await verify(json({ message: 'Not found' }, 404), json({ message: 'x' }, 404))).status).toBe('DISCONNECTED');
+    expect((await verify(json({ message: 'x' }, 401))).status).toBe('INVALID_CREDENTIALS');
+  });
+
   it('submits a Mystic generation with one POST and maps the task', async () => {
     const s = scripted([json({ data: { task_id: 'abc', status: 'CREATED', generated: [] } })]);
     const res = await adapter(s.fetchImpl).generate!(ctx, { type: 'TEXT_TO_IMAGE', model: 'mystic', prompt: 'a harbour', numOutputs: 1, aspectRatio: '16:9', referenceImages: [], params: {} } as any);

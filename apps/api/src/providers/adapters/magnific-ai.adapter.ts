@@ -103,10 +103,16 @@ export class MagnificAiAdapter implements ProviderAdapter {
     if (!ctx.credentials.apiKey) return { status: 'CONFIGURATION_REQUIRED', message: 'Enter the API key from the Magnific developer dashboard.', capabilities: this.capabilities() };
     try {
       // Listing previous Mystic tasks is a read-only, zero-cost call that proves the key is valid for the AI API.
-      await this.client(ctx).get('/v1/ai/mystic', { page: 1, per_page: 1 }, 'verify');
+      const aiConfirmed = await this.client(ctx).get('/v1/ai/mystic', undefined, 'verify').then(() => true, (err: ProviderError) => {
+        // The provider documents 404 as "path does not exist, or no task was found": an account without tasks is not a failure.
+        if (err.status !== 'NOT_FOUND') throw err;
+        return false;
+      });
+      // 404 alone does not prove the key, so confirm it with the call the provider's authentication guide uses.
+      if (!aiConfirmed) await this.client(ctx).get('/v1/resources', { term: 'office', limit: 1, page: 1 }, 'verify');
       return {
         status: 'CONNECTED',
-        message: 'API key accepted for the AI API. Each generation consumes credits from the provider account; the API does not expose the remaining balance, so record it manually under Reconciliation.',
+        message: `${aiConfirmed ? 'API key accepted for the AI API.' : 'API key accepted. The provider returned no previous AI tasks, so AI access will be confirmed by the first generation.'} Each generation consumes credits from the provider account; the API does not expose the remaining balance, so record it manually under Reconciliation.`,
         capabilities: this.capabilities(),
       };
     } catch (err) {

@@ -72,7 +72,7 @@ The hub exposes the platform as two providers because access is granted separate
 | Search | `GET /v1/resources`, `/v1/icons`, `/v1/videos` | Freepik | once |
 | Detail | `GET /v1/{resources\|icons\|videos}/{id}` | Freepik | once |
 | Download | `GET /v1/resources/{id}/download[/{format}]`, `/v1/icons/{id}/download`, `/v1/videos/{id}/download` | Freepik | **never** |
-| Verify key (AI) | `GET /v1/ai/mystic?per_page=1` (lists own tasks, free) | Magnific | once |
+| Verify key (AI) | `GET /v1/ai/mystic` (lists own tasks); on 404 (no tasks yet) `GET /v1/resources?limit=1` | Magnific | once |
 | Text-to-image | `POST /v1/ai/mystic` → `GET /v1/ai/mystic/{task-id}` | Magnific | POST **never**, status once |
 | Upscale (creative) | `POST /v1/ai/image-upscaler` → `GET …/{task-id}` | Magnific | POST **never** |
 | Upscale (precision v2) | `POST /v1/ai/image-upscaler-precision-v2` → `GET …/{task-id}` | Magnific | POST **never** |

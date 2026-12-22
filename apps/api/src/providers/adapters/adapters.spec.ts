@@ -80,6 +80,12 @@ describe('FreepikStockAdapter (documented endpoints, mocked HTTP)', () => {
     expect(res.totalPages).toBe(9);
   });
 
+  it('takes the detail preview from preview.url, but not when it is a web page', async () => {
+    const detail = (url: string) => adapter(scripted([json({ data: { id: 770011, name: 'Bike', type: 'vector', premium: false, preview: { url } } })]).fetchImpl).getResource!(ctx, '770011');
+    expect((await detail('https://img.freepik.com/bike_770011.jpg?w=300')).previewUrl).toBe('https://img.freepik.com/bike_770011.jpg?w=300');
+    expect((await detail('https://www.freepik.com/free-vector/bike_770011.htm')).previewUrl).toBeNull();
+  });
+
   it('reads the item number from official links and rejects everything else', () => {
     const parse = (u: string) => adapter(scripted([]).fetchImpl).parseResourceUrl!(u);
     expect(parse('https://www.freepik.com/free-photo/white-t-shirts_15667327.htm#fromView=search')).toEqual({ resourceId: '15667327', title: 'white t shirts', canonicalUrl: 'https://www.freepik.com/free-photo/white-t-shirts_15667327.htm', type: undefined });

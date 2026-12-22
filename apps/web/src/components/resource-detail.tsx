@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import Link from 'next/link';
 import { Heart, ShieldCheck } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
@@ -81,7 +82,7 @@ function Body({ resource }: { resource: ResourceRef }) {
 
   return (
     <div className="space-y-5">
-      <Thumb src={d.previewUrl} alt={d.title} className="aspect-video w-full rounded-xl border border-line" />
+      <Thumb src={d.previewUrl ?? resource.previewUrl} alt={d.title} className="aspect-video w-full rounded-xl border border-line" />
       <div className="flex flex-wrap items-center gap-2">
         <ProviderName providerKey={d.providerKey} isMock={d.isMock} className="text-sm font-medium text-fg" />
         <Badge>{t(`resources.types.${d.type}`, undefined, d.type)}</Badge>
@@ -109,7 +110,12 @@ function Body({ resource }: { resource: ResourceRef }) {
               <Textarea id={`${uid}-why`} rows={2} maxLength={1000} value={justification} onChange={(e) => setJustification(e.target.value)} />
             </Field>
           ) : null}
-          {dl.error ? <Alert tone="danger">{dl.error}</Alert> : null}
+          {dl.error ? (
+            <Alert tone="danger">
+              {dl.error}
+              {dl.errorCode && ['NO_CREDIT_ALLOCATION', 'INSUFFICIENT_CREDITS'].includes(dl.errorCode) && can('credits.manage') ? <Link href="/credits?tab=accounts&add=1" className="mt-1 block font-semibold underline" data-testid="add-credits-link">{t('credits.addCredits')}</Link> : null}
+            </Alert>
+          ) : null}
           <p className="text-[13px] text-muted">{t('resources.estimatedCost')}: <span data-testid="estimated-credits" className="text-fg">{t('common.nCredits', { n: d.estimatedCredits })} <Badge tone="warning">{t('common.estimated')}</Badge></span>{d.license.attributionRequired === true ? <> · {t('resources.attributionRequired')}</> : null}</p>
           <Button size="lg" onClick={() => void submit()} loading={dl.busy} className="w-full" data-testid="download-submit">{canExecute ? t('resources.download') : t('resources.requestDownload')}</Button>
         </section>

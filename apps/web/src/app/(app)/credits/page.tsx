@@ -31,6 +31,7 @@ import { currentPeriod, formatCurrency, formatDateTime, formatNumber } from '@/l
 const OWNER_TYPES = ['ORGANIZATION', 'COMPANY', 'DEPARTMENT', 'USER', 'PROJECT'];
 const reason = req(300).refine((v) => v.length >= 3, 'validation.tooShort');
 const allocateSchema = z.object({ amount: num({ min: 1, max: 100_000_000, int: true }), reason, expiresAt: dateOpt });
+const addSchema = z.object({ ownerId: req(), amount: num({ min: 1, max: 100_000_000, int: true }), reason });
 const adjustSchema = z.object({ delta: num({ min: -100_000_000, max: 100_000_000, int: true }).refine((v) => v !== 0, 'validation.nonZero'), reason });
 const limitsSchema = z.object({ monthlyAllocation: optNum({ min: 0, int: true }), dailyLimit: optNum({ min: 0, int: true }), monthlyLimit: optNum({ min: 0, int: true }), lowBalanceThreshold: optNum({ min: 0, int: true }) });
 const transferSchema = z.object({ toAccountId: req(), amount: num({ min: 1, int: true }), reason });
@@ -73,6 +74,15 @@ function Accounts() {
   const invalidate = useInvalidate();
   const [action, setAction] = useState<AccountAction | null>(null);
   const close = () => setAction(null);
+  // A new organisation has no credit accounts at all, so the first one has to be created from here.
+  const [addParam, setAddParam] = useUrlParam('add');
+  const adding = manage && addParam === '1';
+  const [addLevel, setAddLevel] = useState('COMPANY');
+  const { companies } = useCompanies();
+  const departments = useDepartments();
+  const directory = useDirectory();
+  const projects = useAllProjects();
+  const owners: Record<string, { value: string; label: string }[]> = { COMPANY: companies.map((c) => ({ value: c.id, label: c.name })), DEPARTMENT: departments.options, USER: directory.options, PROJECT: projects.options };
   const done = () => { invalidate('/credits', '/dashboard'); close(); };
   const a = action?.account;
 
@@ -82,7 +92,7 @@ function Accounts() {
     { key: 'balance', header: t('credits.balance'), align: 'end', cell: (r) => formatNumber(r.balance, locale) },
     { key: 'reserved', header: t('credits.reserved'), align: 'end', cell: (r) => formatNumber(r.reserved, locale), hideOnMobile: true },
     { key: 'available', header: t('credits.available'), align: 'end', cell: (r) => <span className="font-semibold">{formatNumber(r.available, locale)}</span> },
-    { key: 'used', header: t('credits.usedThisMonth'), align: 'end', cell: (r) => formatNumber(r.usedThisMonth, locale) },
+    { key: 'used', header: t('credits.usedHeader'), align: 'end', cell: (r) => formatNumber(r.usedThisMonth, locale) },
     { key: 'limits', header: t('credits.limits'), cell: (r) => <span className="tabular text-[13px] whitespace-nowrap text-muted">{t('credits.dailyShort')}: {r.dailyLimit ?? '∞'} · {t('credits.monthlyShort')}: {r.monthlyLimit ?? '∞'}</span>, hideOnMobile: true },
   ];
 
@@ -91,12 +101,13 @@ function Accounts() {
       <DataTable
         testId="credit-accounts"
         caption={t('credits.accountsTab')} columns={columns} rows={query.data?.data} rowKey={(r) => r.id} loading={query.isLoading} error={query.error} onRetry={() => void query.refetch()}
-        empty={{ title: t('credits.noAccounts') }} page={table.page} totalPages={query.data?.meta.totalPages} total={query.data?.meta.total} pageSize={table.pageSize} onPageChange={table.setPage}
+        empty={{ title: t('credits.noAccounts'), description: manage ? t('credits.noAccountsHint') : undefined }} page={table.page} totalPages={query.data?.meta.totalPages} total={query.data?.meta.total} pageSize={table.pageSize} onPageChange={table.setPage}
         onRowClick={(r) => setAction({ kind: 'ledger', account: r })}
         toolbar={
           <>
             <SearchInput value={table.q} onChange={table.setQ} label={t('credits.searchAccounts')} />
             <Select aria-label={t('credits.level')} className="sm:w-48" value={ownerType} onChange={(e) => { setOwnerType(e.target.value); table.resetPage(); }} placeholder={t('credits.allLevels')} options={OWNER_TYPES.map((o) => ({ value: o, label: te('ownerType', o) }))} />
+            {manage ? <Button className="sm:ms-auto" onClick={() => setAddParam('1')} data-testid="credits-add"><Plus aria-hidden className="size-4" />{t('credits.addCredits')}</Button> : null}
           </>
         }
         rowActions={(r) => <RowMenu label={t('common.actions')} actions={[
@@ -108,6 +119,18 @@ function Accounts() {
         ]} />}
       />
 
+      <Dialog open={adding} onOpenChange={(o) => { if (!o) setAddParam(null); }} title={t('credits.addCredits')} description={t('credits.addHint')} testId="add-credits-dialog">
+        {adding ? <AutoForm key={`${addLevel}:${owners[addLevel]?.length ?? 0}`} schema={addSchema} columns={1} onCancel={() => setAddParam(null)} submitLabel={t('credits.addCredits')}
+          defaultValues={{ ownerId: owners[addLevel]?.[0]?.value ?? '', amount: '1000', reason: t('credits.addReason') }}
+          header={<Field id="add-credits-level" label={t('credits.level')}><Select id="add-credits-level" value={addLevel} onChange={(e) => setAddLevel(e.target.value)} options={Object.keys(owners).map((o) => ({ value: o, label: te('ownerType', o) }))} /></Field>}
+          fields={[{ name: 'ownerId', label: t('credits.scope'), required: true, type: 'select', options: owners[addLevel] ?? [], emptyOption: t('credits.selectScope') }, { name: 'amount', label: t('credits.amount'), required: true, type: 'number', min: 1 }, { name: 'reason', label: t('credits.reason'), required: true }]}
+          onSubmit={async (v) => {
+            const account = await api.put<{ id: string }>('/credits/accounts', { ownerType: addLevel, ownerId: v.ownerId });
+            await api.post(`/credits/accounts/${account.id}/allocate`, { amount: v.amount, reason: v.reason });
+            setAddParam(null);
+            done();
+          }} /> : null}
+      </Dialog>
       <Dialog open={action?.kind === 'allocate'} onOpenChange={(o) => { if (!o) close(); }} title={t('credits.allocateTitle', { name: a?.ownerName ?? '' })} description={t('credits.allocateHint')} testId="allocate-dialog">
         {action?.kind === 'allocate' && a ? <AutoForm schema={allocateSchema} defaultValues={{ amount: '', reason: '', expiresAt: '' }} onCancel={close} submitLabel={t('credits.allocate')}
           fields={[{ name: 'amount', label: t('credits.amount'), required: true, type: 'number', min: 1 }, { name: 'expiresAt', label: t('credits.expiresAt'), type: 'date' }, { name: 'reason', label: t('credits.reason'), required: true, span: 2 }]}

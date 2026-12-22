@@ -953,7 +953,12 @@
     "downloadLimit": "Download cap",
     "deleteBudgetTitle": "Delete the budget for {name}?",
     "requestHint": "Need more credits for a project? Send a request to your approver.",
-    "levelsTitle": "Balances by level"
+    "levelsTitle": "Balances by level",
+    "addCredits": "Add credits",
+    "addHint": "Internal credits limit how much your teams may use. They are not the provider’s balance and cost nothing. Adding them to the company is enough for everyone in it.",
+    "addReason": "Initial allocation",
+    "noAccountsHint": "Nobody can download or generate until credits are added. Add them to your company to start.",
+    "usedHeader": "Used this month"
   },
   "approvals": {
     "subtitle": "Requests waiting for a decision and the status of your own requests.",

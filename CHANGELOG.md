@@ -3,6 +3,13 @@
 All notable changes to IST Creative Hub. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] — 2026-12-22
+### Fixed
+- A new installation had no way to create its first credit account, so every download was refused: **Credits & budgets → Add credits**, also
+  linked from the error message.
+- The preview in the item details was blank for real items.
+- Existing installations now show the new stock provider name (migration `20261222180000_rename_stock_provider`).
+
 ## [1.1.0] — 2026-12-22
 ### Added
 - **Chrome extension** (`apps/extension`, packaged into the web image, install page at **More → Chrome extension**): sign in once, then

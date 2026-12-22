@@ -119,7 +119,9 @@ export class FreepikStockAdapter implements ProviderAdapter {
   private mapSummary(r: any, kind: 'icons' | 'videos' | 'resources'): ResourceSummary {
     const licenses: any[] = Array.isArray(r.licenses) ? r.licenses : [];
     const premium = licenses.length ? licenses.some((l) => l.type === 'premium') && !licenses.some((l) => l.type === 'freemium') : typeof r.premium === 'boolean' ? r.premium : r.free_svg === true ? false : null;
-    const preview = r.image?.source?.url ?? r.thumbnails?.[0]?.url ?? r.thumbnail?.url ?? r.previews?.[0]?.url ?? null;
+    // Search results carry image.source; the detail response carries preview.url, which for some items is the web page, not a picture.
+    const detailPreview = typeof r.preview?.url === 'string' && !/\.html?(\?|#|$)/i.test(r.preview.url) ? r.preview.url : null;
+    const preview = r.image?.source?.url ?? detailPreview ?? r.thumbnails?.[0]?.url ?? r.thumbnail?.url ?? r.previews?.[0]?.url ?? null;
     return {
       providerKey: this.key,
       id: String(r.id),

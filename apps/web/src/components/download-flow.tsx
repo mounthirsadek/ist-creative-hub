@@ -43,6 +43,7 @@ export function useDownloadRequest() {
   const intent = useRef<{ sig: string; key: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [result, setResult] = useState<DownloadResult | null>(null);
   const [duplicate, setDuplicate] = useState<DownloadBody | null>(null);
 
@@ -63,6 +64,7 @@ export function useDownloadRequest() {
         return res;
       } catch (err) {
         if (err instanceof ApiError && err.code === 'DUPLICATE_REQUEST') { setDuplicate(body); return null; }
+        setErrorCode(err instanceof ApiError ? err.code : null);
         if (!(err instanceof PolicyDeclinedError)) setError(errorMessage(err, t('common.error')));
         return null;
       } finally {
@@ -84,7 +86,7 @@ export function useDownloadRequest() {
       onConfirm={() => { if (duplicate) void run(duplicate, true); }}
     />
   );
-  return { submit: run, busy, error, result, reset, duplicateDialog };
+  return { submit: run, busy, error, errorCode, result, reset, duplicateDialog };
 }
 
 export function ManualInstructions({ instructions }: { instructions: DownloadInstructions }) {

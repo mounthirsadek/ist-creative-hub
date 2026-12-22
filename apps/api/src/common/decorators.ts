@@ -5,6 +5,10 @@ export const IS_PUBLIC = 'isPublic';
 /** Marks a route as not requiring authentication. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
+export const EXTENSION_ALLOWED = 'extensionAllowed';
+/** Opens a route to browser-extension sessions. Every other route refuses them, whatever the employee's role. */
+export const AllowExtension = () => SetMetadata(EXTENSION_ALLOWED, true);
+
 export const PERMISSIONS_KEY = 'requiredPermissions';
 /** All listed permissions are required. Enforced by PermissionsGuard on the backend. */
 export const RequirePermissions = (...keys: PermissionKey[]) => SetMetadata(PERMISSIONS_KEY, keys);

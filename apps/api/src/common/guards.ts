@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { ANY_PERMISSIONS_KEY, IS_PUBLIC, PERMISSIONS_KEY } from './decorators';
+import { ANY_PERMISSIONS_KEY, EXTENSION_ALLOWED, IS_PUBLIC, PERMISSIONS_KEY } from './decorators';
 import { AuthUser } from './auth-user';
 import { PrismaService } from './prisma.service';
 import { SCOPE_RANK } from './permissions';
@@ -62,13 +62,16 @@ export class JwtAuthGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest();
     const header: string | undefined = req.headers.authorization;
     if (!header?.startsWith('Bearer ')) throw new UnauthorizedException('Authentication required');
-    let payload: { sub: string; tv: number; typ?: string };
+    let payload: { sub: string; tv: number; typ?: string; client?: string };
     try {
       payload = await this.jwt.verifyAsync(header.slice(7));
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
     if (payload.typ !== 'access') throw new UnauthorizedException('Invalid token type');
+    if (payload.client === 'extension' && !this.reflector.getAllAndOverride<boolean>(EXTENSION_ALLOWED, [ctx.getHandler(), ctx.getClass()])) {
+      throw new ForbiddenException('This action is not available from the browser extension. Open IST Creative Hub instead.');
+    }
     const principal = await this.principals.load(payload.sub, payload.tv);
     if (!principal) throw new UnauthorizedException('Account is not active or the session was revoked');
     req.user = principal;

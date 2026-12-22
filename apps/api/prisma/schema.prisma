@@ -321,6 +321,8 @@ model RefreshToken {
   id           String    @id @default(cuid())
   userId       String
   familyId     String
+  /// "web" or "extension": a session can only be refreshed by the client it was issued to.
+  client       String    @default("web")
   tokenHash    String    @unique
   expiresAt    DateTime
   revokedAt    DateTime?

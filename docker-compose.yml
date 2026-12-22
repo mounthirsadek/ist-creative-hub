@@ -197,7 +197,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-      args: { API_INTERNAL_URL: "http://api:4000" }   # baked into the build (Next.js rewrites)
+      args: { API_INTERNAL_URL: "http://api:4000", EXTENSION_SERVER_URL: "${EXTENSION_SERVER_URL:-}" }   # baked into the build (Next.js rewrites)
     image: ich-web:${APP_VERSION:-latest}
     environment:
       NODE_ENV: production

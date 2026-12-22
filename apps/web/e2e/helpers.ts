@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 /** Demo accounts created by the API seed. Documented development defaults; override through the environment. */
 export const DEMO_DOMAIN = process.env.E2E_DEMO_DOMAIN ?? 'demo.ist.local';
@@ -29,7 +29,7 @@ export async function login(page: Page, user: DemoUser, password = DEMO_PASSWORD
       continue;
     }
     expect(status, `sign-in as ${user}`).toBeLessThan(300);
-    await page.waitForURL('**/dashboard');
+    await page.waitForURL(/\/(dashboard|resources)$/);
     await expect(page.getByTestId('user-menu')).toBeVisible();
     return;
   }
@@ -49,9 +49,16 @@ export async function logout(page: Page): Promise<void> {
   await page.waitForURL(/\/login(\?.*)?$/);
 }
 
+/** Clicks a navigation link, unfolding its group first when needed. */
+export async function clickNav(nav: Locator, key: string): Promise<void> {
+  const link = nav.getByTestId(`nav-${key}`);
+  if (!(await link.isVisible())) await nav.locator('div', { has: nav.page().getByTestId(`nav-${key}`) }).last().locator('[data-testid^="navgroup-"]').click();
+  await link.click();
+}
+
 /** In-app navigation (keeps the in-memory session; no full reload). */
 export async function openNav(page: Page, key: string): Promise<void> {
-  await page.getByTestId('sidebar-nav').getByTestId(`nav-${key}`).click();
+  await clickNav(page.getByTestId('sidebar-nav'), key);
 }
 
 /** Accepts the provider usage policy dialog if the API asked for it (HTTP 428). */

@@ -14,6 +14,9 @@ import { AppError } from '../common/http';
 import { PrismaService } from '../common/prisma.service';
 import { loadEnv } from '../config/env';
 
+/** Where a session lives. Extension sessions reach only the routes marked @AllowExtension(). */
+export type SessionClient = 'web' | 'extension';
+
 export interface SessionTokens {
   accessToken: string;
   accessTokenExpiresIn: number;
@@ -43,7 +46,7 @@ export class AuthService {
     return argon2.hash(password, ARGON);
   }
 
-  async login(email: string, password: string, meta: RequestMeta): Promise<{ twoFactorRequired: true; challengeToken: string } | SessionTokens> {
+  async login(email: string, password: string, meta: RequestMeta, client: SessionClient = 'web'): Promise<{ twoFactorRequired: true; challengeToken: string } | SessionTokens> {
     const user = await this.prisma.user.findFirst({ where: { email: email.toLowerCase().trim(), deletedAt: null } });
     const fail = async (reason: string) => {
       if (user) await this.audit.log({ action: 'auth.login_failed', organizationId: user.organizationId, companyId: user.companyId, actorEmail: user.email, targetType: 'User', targetId: user.id, result: 'FAILURE', changes: { reason }, meta });
@@ -69,20 +72,20 @@ export class AuthService {
     }
     this.assertActive(user);
     if (user.twoFactorEnabled) {
-      const challengeToken = await this.jwt.signAsync({ sub: user.id, typ: '2fa' }, { expiresIn: 300 });
+      const challengeToken = await this.jwt.signAsync({ sub: user.id, typ: '2fa', client }, { expiresIn: 300 });
       return { twoFactorRequired: true, challengeToken };
     }
-    return this.startSession(user, meta, 'password');
+    return this.startSession(user, meta, 'password', client);
   }
 
-  async verifyTwoFactor(challengeToken: string, code: string, meta: RequestMeta): Promise<SessionTokens> {
-    let payload: { sub: string; typ: string };
+  async verifyTwoFactor(challengeToken: string, code: string, meta: RequestMeta, client: SessionClient = 'web'): Promise<SessionTokens> {
+    let payload: { sub: string; typ: string; client?: string };
     try {
       payload = await this.jwt.verifyAsync(challengeToken);
     } catch {
       throw new UnauthorizedException('Two-factor challenge expired. Sign in again.');
     }
-    if (payload.typ !== '2fa') throw new UnauthorizedException('Invalid challenge');
+    if (payload.typ !== '2fa' || (payload.client ?? 'web') !== client) throw new UnauthorizedException('Invalid challenge');
     const user = await this.prisma.user.findFirst({ where: { id: payload.sub, deletedAt: null } });
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecretEnc) throw new UnauthorizedException('Invalid challenge');
     this.assertActive(user);
@@ -104,7 +107,7 @@ export class AuthService {
       await this.audit.log({ action: 'auth.2fa_failed', organizationId: user.organizationId, companyId: user.companyId, targetType: 'User', targetId: user.id, result: 'FAILURE', meta });
       throw new UnauthorizedException('Invalid verification code');
     }
-    return this.startSession(user, meta, 'password+totp');
+    return this.startSession(user, meta, 'password+totp', client);
   }
 
   /** Issues a session for an identity already verified by the OIDC provider. */
@@ -117,27 +120,27 @@ export class AuthService {
     if (user.status !== 'ACTIVE') throw new ForbiddenException(user.status === 'SUSPENDED' ? 'Account is suspended. Contact your administrator.' : 'Account is not active.');
   }
 
-  private async startSession(user: User, meta: RequestMeta, method: string): Promise<SessionTokens> {
+  private async startSession(user: User, meta: RequestMeta, method: string, client: SessionClient = 'web'): Promise<SessionTokens> {
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } });
-    await this.audit.log({ action: 'auth.login', organizationId: user.organizationId, companyId: user.companyId, actorEmail: user.email, targetType: 'User', targetId: user.id, changes: { method }, meta });
-    return this.issueTokens(user, randomUUID(), meta);
+    await this.audit.log({ action: 'auth.login', organizationId: user.organizationId, companyId: user.companyId, actorEmail: user.email, targetType: 'User', targetId: user.id, changes: { method, client }, meta });
+    return this.issueTokens(user, randomUUID(), meta, client);
   }
 
-  private async issueTokens(user: Pick<User, 'id' | 'tokenVersion'>, familyId: string, meta: RequestMeta): Promise<SessionTokens & { refreshId: string }> {
-    const accessToken = await this.jwt.signAsync({ sub: user.id, tv: user.tokenVersion, typ: 'access' }, { expiresIn: this.env.JWT_ACCESS_TTL_SECONDS });
+  private async issueTokens(user: Pick<User, 'id' | 'tokenVersion'>, familyId: string, meta: RequestMeta, client: SessionClient = 'web'): Promise<SessionTokens & { refreshId: string }> {
+    const accessToken = await this.jwt.signAsync({ sub: user.id, tv: user.tokenVersion, typ: 'access', client }, { expiresIn: this.env.JWT_ACCESS_TTL_SECONDS });
     const refreshToken = this.crypto.randomToken(48);
     const refreshTokenExpiresAt = new Date(Date.now() + this.env.REFRESH_TOKEN_TTL_DAYS * 86_400_000);
     const row = await this.prisma.refreshToken.create({
-      data: { userId: user.id, familyId, tokenHash: this.crypto.sha256(refreshToken), expiresAt: refreshTokenExpiresAt, ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300) },
+      data: { userId: user.id, familyId, client, tokenHash: this.crypto.sha256(refreshToken), expiresAt: refreshTokenExpiresAt, ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300) },
     });
     return { accessToken, accessTokenExpiresIn: this.env.JWT_ACCESS_TTL_SECONDS, refreshToken, refreshTokenExpiresAt, refreshId: row.id };
   }
 
   /** Refresh-token rotation with reuse detection: presenting an already-rotated token revokes the whole family. */
-  async refresh(refreshToken: string | undefined, meta: RequestMeta): Promise<SessionTokens> {
+  async refresh(refreshToken: string | undefined, meta: RequestMeta, client: SessionClient = 'web'): Promise<SessionTokens> {
     if (!refreshToken) throw new UnauthorizedException('No session');
     const row = await this.prisma.refreshToken.findUnique({ where: { tokenHash: this.crypto.sha256(refreshToken) }, include: { user: true } });
-    if (!row) throw new UnauthorizedException('Session expired');
+    if (!row || row.client !== client) throw new UnauthorizedException('Session expired');
     if (row.revokedAt) {
       await this.prisma.refreshToken.updateMany({ where: { familyId: row.familyId, revokedAt: null }, data: { revokedAt: new Date() } });
       await this.audit.log({ action: 'security.refresh_token_reuse', organizationId: row.user.organizationId, companyId: row.user.companyId, targetType: 'User', targetId: row.userId, result: 'DENIED', meta });
@@ -147,7 +150,7 @@ export class AuthService {
     // Atomic claim: only one concurrent refresh can rotate a given token.
     const claimed = await this.prisma.refreshToken.updateMany({ where: { id: row.id, revokedAt: null }, data: { revokedAt: new Date() } });
     if (claimed.count !== 1) throw new UnauthorizedException('Session was revoked');
-    const tokens = await this.issueTokens(row.user, row.familyId, meta);
+    const tokens = await this.issueTokens(row.user, row.familyId, meta, client);
     await this.prisma.refreshToken.update({ where: { id: row.id }, data: { replacedById: tokens.refreshId } });
     return tokens;
   }

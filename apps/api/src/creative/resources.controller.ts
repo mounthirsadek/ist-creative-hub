@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { AuthUser } from '../common/auth-user';
-import { CurrentUser, RequirePermissions } from '../common/decorators';
+import { AllowExtension, CurrentUser, RequirePermissions } from '../common/decorators';
 import { AppError } from '../common/http';
 import { PrismaService } from '../common/prisma.service';
 import { ScopeService } from '../common/scope.service';
@@ -79,7 +79,7 @@ export class ResourcesController {
     return { term: q.term, page: q.page ?? 1, results: results.sort((a, b) => a.providerName.localeCompare(b.providerName)) };
   }
 
-  @Get('resolve') @RequirePermissions('resources.search')
+  @Get('resolve') @AllowExtension() @RequirePermissions('resources.search')
   @ApiOperation({ summary: 'Identify the resource behind an official item link. Reads the address only: nothing is fetched or charged' })
   resolveUrl(@Query() q: ResolveDto) {
     const url = q.url.trim();
@@ -117,7 +117,7 @@ export class ResourcesController {
     await this.prisma.favorite.deleteMany({ where: { id, userId: user.id } });
   }
 
-  @Get(':providerKey/:id') @RequirePermissions('resources.search')
+  @Get(':providerKey/:id') @AllowExtension() @RequirePermissions('resources.search')
   @ApiOperation({ summary: 'Resource detail with formats, licence, restrictions and estimated credit cost' })
   async detail(@CurrentUser() user: AuthUser, @Param('providerKey') providerKey: string, @Param('id') id: string, @Query() q: DetailQuery) {
     const r = await this.providers.resolve(user, providerKey);

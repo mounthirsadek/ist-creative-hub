@@ -103,3 +103,15 @@ database level. Read access needs `audit.view`; there is no API to change or del
 - `pnpm audit` reports 3 moderate advisories in transitive dependencies of `exceljs` and `bullmq` with no patched
   release at build time; none is reachable with untrusted input in this application's usage, but track them.
 - Audit-log immutability depends on the database role not being a superuser.
+
+## Browser extension
+
+- Employees sign in with their own hub account (password and, if enabled, the 2FA code). It never asks for, reads or stores Magnific, Freepik
+  or Envato credentials or cookies; files come from the official API through the hub.
+- It gets its own session. The refresh token rotates, reuse revokes the session, and it is kept in the extension's private storage, which web
+  pages cannot read. Suspending an employee or changing their password ends it like any other session.
+- The API refuses extension sessions on every route not marked `@AllowExtension()`, whatever the employee's role: profile, provider list, policy
+  acknowledgement, project list, link and item lookup, and their downloads.
+- Permissions requested: the hub's address, `activeTab` (address of the page, only when the icon is clicked), `downloads`, `storage`,
+  `contextMenus`. It has no content scripts.
+- Accounts that sign in only through corporate SSO have no password, so they cannot use the extension yet.

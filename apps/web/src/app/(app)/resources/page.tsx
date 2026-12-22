@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type FormEvent } from 'react';
-import { Clock, ExternalLink as ExternalIcon, Link2, Search } from 'lucide-react';
+import { Clock, Download, ExternalLink as ExternalIcon, Link2, Search, SlidersHorizontal } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { useApiQuery } from '@/lib/query';
@@ -28,6 +28,8 @@ const PAGE_SIZES = [12, 24, 48];
 const MAX_PAGES = 10;
 const ORIENTATIONS = ['landscape', 'portrait', 'square', 'panoramic'];
 
+const isLink = (text: string) => /^https?:\/\/\S+$/i.test(text.trim());
+
 interface Criteria { term: string; providers: string[]; type: string; orientation: string; license: string; order: string }
 
 export default function ResourcesPage() {
@@ -42,6 +44,7 @@ export default function ResourcesPage() {
   const [selected, setSelected] = useState<ResourceRef | null>(null);
   const [manualFor, setManualFor] = useState<string | null>(null);
   const [link, setLink] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
 
@@ -55,11 +58,12 @@ export default function ResourcesPage() {
   const recentItems = (recent.data ?? []).slice(0, 6);
 
   const run = (c: Criteria) => { if (!c.term.trim()) return; setPage(1); setCriteria({ ...c, term: c.term.trim() }); };
-  const onSubmit = (e: FormEvent) => { e.preventDefault(); run(form); };
+  const onSubmit = (e: FormEvent) => { e.preventDefault(); if (isLink(form.term)) void openLink(form.term); else run(form); };
   /** Opens the item behind an official link: details and download for API providers, the request form for manual ones. */
   const openLink = async (raw: string) => {
     const url = raw.trim();
     if (!url || linkBusy) return;
+    setLink(url);
     setLinkBusy(true);
     setLinkError(null);
     try {
@@ -86,11 +90,26 @@ export default function ResourcesPage() {
             <div className="relative flex-1">
               <label htmlFor={`${uid}-term`} className="sr-only">{t('resources.searchLabel')}</label>
               <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4.5 -translate-y-1/2 text-muted" />
-              <Input id={`${uid}-term`} data-testid="resource-search-input" value={form.term} onChange={(e) => setForm({ ...form, term: e.target.value })} maxLength={200} placeholder={t('resources.searchPlaceholder')} className="h-11 ps-10 text-[15px]" />
+              <Input id={`${uid}-term`} data-testid="resource-search-input" value={form.term} maxLength={2000} aria-invalid={linkError ? true : undefined} aria-describedby={`${uid}-hint`}
+                onChange={(e) => { setForm({ ...form, term: e.target.value }); setLinkError(null); }}
+                onPaste={(e) => {
+                  // A pasted item link opens straight away; anything else is ordinary text.
+                  const text = e.clipboardData.getData('text').trim();
+                  if (!isLink(text)) return;
+                  e.preventDefault();
+                  setForm({ ...form, term: text });
+                  void openLink(text);
+                }}
+                placeholder={t('resources.searchPlaceholder')} className="h-11 ps-10 text-[15px]" />
             </div>
-            <Button type="submit" size="lg" disabled={!form.term.trim()} loading={search.isFetching} data-testid="resource-search-submit">{t('resources.search')}</Button>
+            <Button type="submit" size="lg" disabled={!form.term.trim()} loading={search.isFetching || linkBusy} data-testid="resource-search-submit">{isLink(form.term) ? t('resources.linkOpen') : t('resources.search')}</Button>
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            {linkError ? <p id={`${uid}-hint`} role="alert" className="flex-1 text-[13px] text-danger" data-testid="resource-link-error">{linkError}</p> : <p id={`${uid}-hint`} className="flex-1 text-[13px] text-muted">{t('resources.linkHint')}</p>}
+            <Button type="button" variant="ghost" size="sm" aria-expanded={filtersOpen} aria-controls={`${uid}-filters`} onClick={() => setFiltersOpen((o) => !o)} data-testid="resource-filters-toggle"><SlidersHorizontal aria-hidden className="size-4" />{t('resources.filters')}</Button>
+          </div>
+          <div id={`${uid}-filters`} hidden={!filtersOpen}>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Field id={`${uid}-type`} label={t('resources.type')}><Select id={`${uid}-type`} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} placeholder={t('common.all')} options={TYPES.map((v) => ({ value: v, label: t(`resources.types.${v}`) }))} /></Field>
             <Field id={`${uid}-orient`} label={t('resources.orientation')}><Select id={`${uid}-orient`} value={form.orientation} onChange={(e) => setForm({ ...form, orientation: e.target.value })} placeholder={t('common.all')} options={ORIENTATIONS.map((v) => ({ value: v, label: t(`resources.orientations.${v}`) }))} /></Field>
             <Field id={`${uid}-lic`} label={t('resources.licenseFilter')}><Select id={`${uid}-lic`} value={form.license} onChange={(e) => setForm({ ...form, license: e.target.value })} placeholder={t('common.all')} options={[{ value: 'free', label: t('resources.free') }, { value: 'premium', label: t('resources.premium') }]} /></Field>
@@ -118,6 +137,7 @@ export default function ResourcesPage() {
               </div>
             </fieldset>
           ) : null}
+          </div>
           {recentItems.length ? (
             <div className="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-muted">
               <Clock aria-hidden className="size-4" /><span>{t('resources.recentlyViewed')}</span>
@@ -126,25 +146,6 @@ export default function ResourcesPage() {
               ))}
             </div>
           ) : null}
-        </form>
-      </Card>
-
-      <Card className="mb-6">
-        <form onSubmit={(e) => { e.preventDefault(); void openLink(link); }} className="p-4 sm:p-5" data-testid="resource-link-form" noValidate>
-          <Field id={`${uid}-link`} label={t('resources.linkLabel')} hint={t('resources.linkHint')} error={linkError ?? undefined}>
-            <Input
-              id={`${uid}-link`} type="url" inputMode="url" dir="ltr" maxLength={2000} value={link} placeholder="https://www.magnific.com/…" aria-invalid={linkError ? true : undefined} data-testid="resource-link-input"
-              onChange={(e) => { setLink(e.target.value); setLinkError(null); }}
-              onPaste={(e) => {
-                const text = e.clipboardData.getData('text').trim();
-                if (!/^https?:\/\/\S+$/i.test(text)) return;
-                e.preventDefault();
-                setLink(text);
-                void openLink(text);
-              }}
-            />
-          </Field>
-          <Button type="submit" className="mt-3" disabled={!link.trim()} loading={linkBusy} data-testid="resource-link-submit"><Link2 aria-hidden className="size-4" />{t('resources.linkOpen')}</Button>
         </form>
       </Card>
 
@@ -164,7 +165,8 @@ export default function ResourcesPage() {
         <Card><CardBody className="grid grid-cols-2 gap-4 pt-5 sm:grid-cols-3 lg:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="aspect-[4/3] w-full rounded-xl" />)}</CardBody></Card>
       ) : (
         <div className={cn('space-y-6', search.isPlaceholderData && search.isFetching && 'opacity-60')} aria-busy={search.isFetching} data-testid="search-results">
-          {search.data.results.map((r) => <ProviderSection key={r.providerKey} result={r} onSelect={setSelected} onManual={() => setManualFor(r.providerKey)} />)}
+          {/* Images first; providers that need a manual step come after them. */}
+          {[...search.data.results].sort((a, b) => Number(b.status === 'ok') - Number(a.status === 'ok')).map((r) => <ProviderSection key={r.providerKey} result={r} onSelect={setSelected} onManual={() => setManualFor(r.providerKey)} />)}
           {search.data.results.length === 0 ? <Card><EmptyState title={t('common.noResults')} /></Card> : null}
           {totalPages > 1 ? <Pagination page={page} totalPages={totalPages} onPageChange={setPage} /> : null}
         </div>
@@ -214,6 +216,7 @@ function ProviderSection({ result, onSelect, onManual }: { result: SearchProvide
 
 function ResourceCard({ item, isMock, onSelect }: { item: ResourceSummary; isMock?: boolean; onSelect: (r: ResourceRef) => void }) {
   const { t } = useI18n();
+  const { can } = useAuth();
   return (
     <li className="min-w-0">
       <button type="button" data-testid="resource-card" onClick={() => onSelect({ providerKey: item.providerKey, id: item.id, type: item.type, title: item.title, previewUrl: item.previewUrl, sourceUrl: item.sourceUrl })} className="group block w-full overflow-hidden rounded-xl border border-line bg-surface text-start transition-shadow hover:shadow-pop">
@@ -227,6 +230,7 @@ function ResourceCard({ item, isMock, onSelect }: { item: ResourceSummary; isMoc
             <Badge>{t(`resources.types.${item.type}`, undefined, item.type)}</Badge>
             {item.premium === true ? <Badge tone="accent">{t('resources.premium')}</Badge> : item.premium === false ? <Badge>{t('resources.free')}</Badge> : null}
           </div>
+          {can('downloads.request', 'downloads.execute') ? <span className="mt-2.5 flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-primary text-[13px] font-semibold text-primary-fg"><Download aria-hidden className="size-4" />{t('resources.download')}</span> : null}
         </div>
       </button>
     </li>

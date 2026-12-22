@@ -3,6 +3,18 @@
 All notable changes to IST Creative Hub. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] — 2026-12-22
+### Added
+- **Chrome extension** (`apps/extension`, packaged into the web image, install page at **More → Chrome extension**): sign in once, then
+  download the image on the current magnific.com / freepik.com page. Uses the same permissions, approvals, credits and licence records.
+- Extension sessions (`/api/v1/auth/extension/*`): separate from web sessions and limited to the routes a download needs.
+### Changed
+- Simpler interface: one box for a keyword or a link, filters folded, a Download button on every result, the action before the details,
+  the last project remembered, the file starts by itself, and a five-item menu with the rest folded.
+- Signing in opens image search. The stock provider is shown as "Magnific Stock (Freepik)".
+### Database
+- Migration `20261222120000_extension_sessions` (adds one column with a default; runs automatically on deploy).
+
 ## [1.0.1] — 2026-12-22
 ### Added
 - **Open from a link**: paste an item address from magnific.com or freepik.com to open it with its download button.

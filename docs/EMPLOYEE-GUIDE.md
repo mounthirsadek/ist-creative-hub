@@ -17,9 +17,9 @@ your company's remaining allocation.
 ## Before first use of a provider
 You will be shown that provider's usage policy. Read it and acknowledge it; you will be asked again if it changes.
 
-## Finding and downloading assets (Workspace → Resource search)
-1. Search. Results come from every provider you are allowed to use. Filter by type, orientation, provider.
-   Already found it on magnific.com or freepik.com? Paste its page address into **Open from a link** and it opens here.
+## Finding and downloading assets (Find images)
+1. Search. Results come from every provider you are allowed to use. Open **Filters** for type, orientation, licence and page size.
+   Already found it on magnific.com or freepik.com? Paste its page address into the search box and it opens here.
 2. Open an item to see formats, licence summary, restrictions and the **estimated** credit cost.
 3. Choose the **project** the asset is for and download.
    - If approval is required you will see "Pending approval" and be notified of the decision.
@@ -29,14 +29,19 @@ You will be shown that provider's usage policy. Read it and acknowledge it; you 
 ### Envato Elements
 Envato has no connection to the hub, so the steps are different:
 1. You need an **assigned seat** (ask your administrator).
-2. Find the item on elements.envato.com, copy its address, and paste it into **Resources → Request Envato item**.
+2. Find the item on elements.envato.com, copy its address, and paste it into **Find images**.
 3. After approval (if required), open the official link from the request, sign in **with your own Envato seat**,
    download, and register the project licence on Envato when asked.
 4. Back in the hub, press **I have downloaded it** — optionally attach the licence certificate. Done.
 
 Never share your Envato login with a colleague or paste it into any tool. Each seat is personal.
 
-## AI Workspace (Workspace → AI workspace)
+### Chrome extension
+
+Install it once from **More → Chrome extension**. Then browse magnific.com without an account there, open an image, click the icon and press
+**Download**. You can also right-click an image link in the results. If your role needs approval, click the icon again after it is approved.
+
+## AI Workspace (Create with AI)
 1. Pick the tool (image, video, upscale, …) and a model. Only models your role and company are allowed to use appear.
 2. Write the prompt; set aspect ratio / resolution / number of outputs; add reference images from the asset library if
    the model supports them; choose the project.

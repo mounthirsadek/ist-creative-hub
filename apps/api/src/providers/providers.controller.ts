@@ -6,7 +6,7 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsInt, IsObject, IsOptional, 
 import { Response } from 'express';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth-user';
-import { CurrentUser, Public, ReqMeta, RequestMeta, RequireAnyPermission, RequirePermissions } from '../common/decorators';
+import { AllowExtension, CurrentUser, Public, ReqMeta, RequestMeta, RequireAnyPermission, RequirePermissions } from '../common/decorators';
 import { AppError } from '../common/http';
 import { PrismaService } from '../common/prisma.service';
 import { ScopeService } from '../common/scope.service';
@@ -59,7 +59,7 @@ class PolicyDto {
 export class ProvidersController {
   constructor(private readonly providers: ProvidersService, private readonly prisma: PrismaService, private readonly scope: ScopeService, private readonly audit: AuditService) {}
 
-  @Get()
+  @Get() @AllowExtension()
   @ApiOperation({ summary: 'Provider catalogue with the caller\'s effective access, capabilities, models and pending policy acknowledgements' })
   async catalogue(@CurrentUser() user: AuthUser) {
     const providers = await this.prisma.provider.findMany({ where: { isActive: true }, orderBy: { name: 'asc' } });
@@ -203,7 +203,7 @@ export class ProvidersController {
     return policy;
   }
 
-  @Post('policies/:id/acknowledge') @HttpCode(204)
+  @Post('policies/:id/acknowledge') @AllowExtension() @HttpCode(204)
   async acknowledge(@CurrentUser() user: AuthUser, @Param('id') id: string, @ReqMeta() meta: RequestMeta) {
     const policy = await this.prisma.providerPolicy.findFirst({ where: { id, isActive: true } });
     if (!policy) throw new AppError(404, 'NOT_FOUND', 'Policy not found');

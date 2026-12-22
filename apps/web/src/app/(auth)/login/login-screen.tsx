@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowLeft, Eye, EyeOff, LogIn, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { homeFor } from '@/lib/nav';
 import { useI18n } from '@/i18n';
 import { useApiQuery } from '@/lib/query';
 import { ApiError, errorMessage } from '@/lib/api';
@@ -19,12 +20,12 @@ const loginSchema = z.object({ email: z.string().trim().min(1, 'validation.requi
 type LoginValues = z.infer<typeof loginSchema>;
 
 /** Only same-app relative paths are accepted as a post-login destination (no open redirects). */
-function safeNext(next: string | null): string {
-  return next && /^\/(?![/\\])[\w\-./?=&%]*$/.test(next) ? next : '/dashboard';
+function safeNext(next: string | null): string | null {
+  return next && /^\/(?![/\\])[\w\-./?=&%]*$/.test(next) ? next : null;
 }
 
 export function LoginScreen() {
-  const { status, user, login, verifyTwoFactor } = useAuth();
+  const { status, user, permissions, login, verifyTwoFactor } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
@@ -42,8 +43,8 @@ export function LoginScreen() {
   const form = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } });
 
   useEffect(() => {
-    if (status === 'authenticated' && user) router.replace(user.mustChangePassword ? '/change-password' : next);
-  }, [status, user, router, next]);
+    if (status === 'authenticated' && user) router.replace(user.mustChangePassword ? '/change-password' : (next ?? homeFor(permissions)));
+  }, [status, user, permissions, router, next]);
 
   const describe = (err: unknown) => {
     if (err instanceof ApiError && err.status === 429) return t('auth.tooManyAttempts');

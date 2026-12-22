@@ -46,6 +46,8 @@ export class MockStockAdapter implements ProviderAdapter {
     return { items, page: q.page, total, totalPages: Math.ceil(total / q.limit) };
   }
   async getResource(_ctx: AdapterContext, id: string, type?: string): Promise<ResourceDetail> {
+    // A number read from a real item link still opens a clearly labelled sample, so the link flow can be tried without a provider key.
+    if (/^\d{3,15}$/.test(id)) id = `mock-${type ?? 'photo'}-${id}-0`;
     if (!id.startsWith('mock-')) throw new ProviderError('NOT_FOUND', 'Mock resource not found');
     const n = Number(id.split('-').pop());
     return { ...this.item('Sample', type ?? id.split('-')[1] ?? 'photo', n), id, description: 'Simulated resource for development and testing.', width: 4000, height: 3000, license: LICENSE, restrictions: this.restrictions() };

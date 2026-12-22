@@ -53,7 +53,7 @@ export default function ChangePasswordPage() {
             const tokens = await api.post<Tokens>('/auth/password/change', { currentPassword: v.currentPassword, newPassword: v.newPassword });
             await adoptTokens(tokens);
             toast.success(t('auth.passwordChanged'));
-            router.replace('/dashboard');
+            router.replace('/');
           }}
         />
       </div>

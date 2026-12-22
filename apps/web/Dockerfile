@@ -17,8 +17,11 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 # ── Build ──
 FROM deps AS build
 COPY apps/web apps/web
+COPY apps/extension apps/extension
 ARG API_INTERNAL_URL=http://api:4000
-ENV API_INTERNAL_URL=$API_INTERNAL_URL
+# Public address the packaged Chrome extension talks to. Empty = the default in apps/extension/pack.mjs.
+ARG EXTENSION_SERVER_URL=
+ENV API_INTERNAL_URL=$API_INTERNAL_URL EXTENSION_SERVER_URL=$EXTENSION_SERVER_URL
 RUN pnpm --filter @ich/web build
 
 # ── Runtime: only the traced standalone server, static assets and public files ──

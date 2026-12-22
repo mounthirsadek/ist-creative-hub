@@ -3,10 +3,10 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { AuthUser } from '../common/auth-user';
-import { CurrentUser, Public, ReqMeta, RequestMeta } from '../common/decorators';
+import { AllowExtension, CurrentUser, Public, ReqMeta, RequestMeta } from '../common/decorators';
 import { AppError } from '../common/http';
 import { loadEnv } from '../config/env';
-import { ChangePasswordDto, DisableTwoFactorDto, LoginDto, TotpCodeDto, TwoFactorVerifyDto } from './auth.dto';
+import { ChangePasswordDto, DisableTwoFactorDto, ExtensionTokenDto, LoginDto, TotpCodeDto, TwoFactorVerifyDto } from './auth.dto';
 import { AuthService, SessionTokens } from './auth.service';
 import { OidcService } from './oidc.service';
 
@@ -72,7 +72,37 @@ export class AuthController {
     res.clearCookie(REFRESH_COOKIE, this.cookieOptions());
   }
 
-  @ApiBearerAuth() @Get('me')
+  // ── Browser extension ──
+  // The extension has no access to the web app's cookie. It gets its own session, returned in the body because it is stored in
+  // the extension's private storage, and limited to the routes marked @AllowExtension().
+
+  private extensionTokens(t: SessionTokens) {
+    return { accessToken: t.accessToken, expiresIn: t.accessTokenExpiresIn, refreshToken: t.refreshToken };
+  }
+
+  @Public() @Post('extension/login') @HttpCode(200) @Throttle(authLimit())
+  @ApiOperation({ summary: 'Browser extension: sign in with work e-mail and password (limited session)' })
+  async extensionLogin(@Body() dto: LoginDto, @ReqMeta() meta: RequestMeta) {
+    const result = await this.auth.login(dto.email, dto.password, meta, 'extension');
+    return 'twoFactorRequired' in result ? result : this.extensionTokens(result);
+  }
+
+  @Public() @Post('extension/2fa') @HttpCode(200) @Throttle(authLimit())
+  async extensionVerify(@Body() dto: TwoFactorVerifyDto, @ReqMeta() meta: RequestMeta) {
+    return this.extensionTokens(await this.auth.verifyTwoFactor(dto.challengeToken, dto.code, meta, 'extension'));
+  }
+
+  @Public() @Post('extension/refresh') @HttpCode(200) @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async extensionRefresh(@Body() dto: ExtensionTokenDto, @ReqMeta() meta: RequestMeta) {
+    return this.extensionTokens(await this.auth.refresh(dto.refreshToken, meta, 'extension'));
+  }
+
+  @Public() @Post('extension/logout') @HttpCode(204)
+  async extensionLogout(@Body() dto: ExtensionTokenDto) {
+    await this.auth.logout(dto.refreshToken);
+  }
+
+  @ApiBearerAuth() @Get('me') @AllowExtension()
   @ApiOperation({ summary: 'Current employee profile, roles, scope and effective permissions' })
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user);

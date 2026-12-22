@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger
 import { DownloadStatus, Prisma } from '@prisma/client';
 import { IsBoolean, IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AuthUser } from '../common/auth-user';
-import { CurrentUser, ReqMeta, RequestMeta, RequireAnyPermission } from '../common/decorators';
+import { AllowExtension, CurrentUser, ReqMeta, RequestMeta, RequireAnyPermission } from '../common/decorators';
 import { AppError } from '../common/http';
 import { paged, PageQuery, paging } from '../common/pagination';
 import { PrismaService } from '../common/prisma.service';
@@ -47,7 +47,7 @@ export function requireIdempotencyKey(key: string | undefined): string {
 export class DownloadsController {
   constructor(private readonly downloads: DownloadsService, private readonly prisma: PrismaService, private readonly scope: ScopeService) {}
 
-  @Get()
+  @Get() @AllowExtension()
   async list(@CurrentUser() user: AuthUser, @Query() q: DownloadQuery) {
     const scopeWhere = q.view === 'all' ? this.scope.ownOrScoped(user, 'downloads.view_all') : { userId: user.id };
     const where: Prisma.DownloadRequestWhereInput = {
@@ -64,7 +64,7 @@ export class DownloadsController {
     return paged(rows.map((r) => ({ ...this.downloads.serialize(r), userName: users.find((u) => u.id === r.userId)?.fullName, project: projects.find((p) => p.id === r.projectId) ?? null })), total, q);
   }
 
-  @Post() @RequireAnyPermission('downloads.request', 'downloads.execute')
+  @Post() @AllowExtension() @RequireAnyPermission('downloads.request', 'downloads.execute')
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Unique key per intended download; replays return the original request without a second charge' })
   @ApiOperation({ summary: 'Submit a download (API providers) or a download request (manual providers such as Envato Elements)' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateDownloadDto, @Headers('idempotency-key') key: string, @ReqMeta() meta: RequestMeta) {
@@ -78,7 +78,7 @@ export class DownloadsController {
     return { ...this.downloads.serialize(r), transactions: r.transactions.map((t) => ({ ...t, fileSizeBytes: t.fileSizeBytes?.toString() ?? null })), license, instructions: this.downloads.instructionsFor(r) };
   }
 
-  @Post(':id/execute') @HttpCode(200) @RequireAnyPermission('downloads.request', 'downloads.execute')
+  @Post(':id/execute') @AllowExtension() @HttpCode(200) @RequireAnyPermission('downloads.request', 'downloads.execute')
   @ApiOperation({ summary: 'Obtain the one-time provider URL for an approved API download' })
   execute(@CurrentUser() user: AuthUser, @Param('id') id: string, @ReqMeta() meta: RequestMeta) {
     return this.downloads.execute(user, id, meta);

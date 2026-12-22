@@ -20,3 +20,6 @@ dump.rdb
 # MCP client config: contains API tokens
 .mcp.json
 *.mcp.json
+
+# Packaged at build time from apps/extension
+apps/web/public/ist-creative-hub-extension.zip

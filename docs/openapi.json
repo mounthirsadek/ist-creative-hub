@@ -87,6 +87,110 @@
         ]
       }
     },
+    "/api/v1/auth/extension/login": {
+      "post": {
+        "operationId": "AuthController_extensionLogin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Browser extension: sign in with work e-mail and password (limited session)",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/extension/2fa": {
+      "post": {
+        "operationId": "AuthController_extensionVerify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorVerifyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/extension/refresh": {
+      "post": {
+        "operationId": "AuthController_extensionRefresh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/extension/logout": {
+      "post": {
+        "operationId": "AuthController_extensionLogout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionTokenDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
         "operationId": "AuthController_me",
@@ -2650,6 +2754,26 @@
         ]
       }
     },
+    "/api/v1/resources/resolve": {
+      "get": {
+        "operationId": "ResourcesController_resolveUrl",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Identify the resource behind an official item link. Reads the address only: nothing is fetched or charged",
+        "tags": [
+          "Creative resources"
+        ]
+      }
+    },
     "/api/v1/resources/recent": {
       "get": {
         "operationId": "ResourcesController_recent",
@@ -3711,6 +3835,19 @@
         "required": [
           "challengeToken",
           "code"
+        ]
+      },
+      "ExtensionTokenDto": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "refreshToken"
         ]
       },
       "ChangePasswordDto": {

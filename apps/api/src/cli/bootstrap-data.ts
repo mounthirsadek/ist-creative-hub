@@ -13,7 +13,7 @@ export const PROVIDER_SEED = [
     policy: { title: 'Envato Elements — acceptable use', content: 'I will only download Envato Elements items using the seat that was personally assigned to me, signed in on the official Envato website. I will not share my Envato login, cookies or session with anyone or with any tool. Every item I download will be registered in IST Creative Hub against the project it is used for, and I will register a licence for each end use as required by the Envato Elements licence terms. I will not redistribute source files, and I will not use items for a company that is not covered by the subscription.' },
   },
   {
-    key: 'freepik', name: 'Freepik', integrationType: 'API' as const, websiteUrl: 'https://www.freepik.com', docsUrl: 'https://docs.magnific.com',
+    key: 'freepik', name: 'Magnific Stock (Freepik)', integrationType: 'API' as const, websiteUrl: 'https://www.freepik.com', docsUrl: 'https://docs.magnific.com',
     description: 'Stock photos, vectors, PSDs, icons and videos through the official API (served from the Magnific API platform). API usage is billed separately from website subscription benefits.',
     policy: { title: 'Freepik — acceptable use', content: 'I will access Freepik content only through IST Creative Hub or my own authorised account. Downloads are licensed for the project and company I select and must follow the Freepik licence (including attribution where required for free content). I will not redistribute or resell source files, build a competing library, or use content for a company that is not covered by the licence. I understand that every download is recorded and may consume company credits.' },
   },

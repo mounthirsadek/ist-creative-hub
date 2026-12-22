@@ -15,22 +15,29 @@ export interface NavGroup {
 const PROVIDER_ACCESS = ['providers.envato_elements.access', 'providers.freepik.access', 'providers.magnific.access'] as const;
 export const AI_PERMISSIONS = ['ai.generate_image', 'ai.generate_video', 'ai.upscale'] as const;
 
+/** The first group is always visible; the others are folded until opened, so everyday work is a handful of links. */
 export const NAV: NavGroup[] = [
   {
-    key: 'overview',
-    items: [
-      { key: 'dashboard', href: '/dashboard', icon: 'LayoutDashboard', anyOf: [] },
-      { key: 'notifications', href: '/notifications', icon: 'Bell', anyOf: [] },
-    ],
-  },
-  {
-    key: 'workspace',
+    key: 'main',
     items: [
       { key: 'resources', href: '/resources', icon: 'Search', anyOf: ['resources.search'] },
       { key: 'aiWorkspace', href: '/ai-workspace', icon: 'Sparkles', anyOf: [...AI_PERMISSIONS, 'ai.view_all'] },
+      { key: 'downloads', href: '/downloads', icon: 'Download', anyOf: ['downloads.request', 'downloads.execute', 'downloads.view_all'] },
+      { key: 'approvals', href: '/approvals', icon: 'ClipboardCheck', anyOf: [] },
+      { key: 'dashboard', href: '/dashboard', icon: 'LayoutDashboard', anyOf: [] },
+    ],
+  },
+  {
+    key: 'more',
+    items: [
       { key: 'projects', href: '/projects', icon: 'FolderKanban', anyOf: ['projects.view'] },
       { key: 'favorites', href: '/favorites', icon: 'Heart', anyOf: ['resources.search'] },
-      { key: 'downloads', href: '/downloads', icon: 'Download', anyOf: ['downloads.request', 'downloads.execute', 'downloads.view_all'] },
+      { key: 'assets', href: '/assets', icon: 'Images', anyOf: ['assets.view'] },
+      { key: 'licenses', href: '/licenses', icon: 'FileBadge', anyOf: ['licenses.view', 'licenses.manage'] },
+      { key: 'extension', href: '/extension', icon: 'Puzzle', anyOf: ['resources.search'] },
+      { key: 'providers', href: '/providers', icon: 'Plug', anyOf: [...PROVIDER_ACCESS, 'integrations.manage', 'employees.manage', 'licenses.manage'] },
+      { key: 'notifications', href: '/notifications', icon: 'Bell', anyOf: [] },
+      { key: 'settings', href: '/settings', icon: 'Settings', anyOf: [] },
     ],
   },
   {
@@ -41,16 +48,7 @@ export const NAV: NavGroup[] = [
       { key: 'employees', href: '/employees', icon: 'Users', anyOf: ['employees.view', 'employees.manage'] },
       { key: 'roles', href: '/roles', icon: 'ShieldCheck', anyOf: ['roles.manage'] },
       { key: 'subscriptions', href: '/subscriptions', icon: 'CreditCard', anyOf: ['subscriptions.view'] },
-      { key: 'providers', href: '/providers', icon: 'Plug', anyOf: [...PROVIDER_ACCESS, 'integrations.manage', 'employees.manage', 'licenses.manage'] },
       { key: 'credits', href: '/credits', icon: 'Coins', anyOf: ['credits.view', 'credits.manage', 'budgets.manage'] },
-      { key: 'approvals', href: '/approvals', icon: 'ClipboardCheck', anyOf: [] },
-    ],
-  },
-  {
-    key: 'compliance',
-    items: [
-      { key: 'assets', href: '/assets', icon: 'Images', anyOf: ['assets.view'] },
-      { key: 'licenses', href: '/licenses', icon: 'FileBadge', anyOf: ['licenses.view', 'licenses.manage'] },
     ],
   },
   {
@@ -67,7 +65,6 @@ export const NAV: NavGroup[] = [
       { key: 'integrations', href: '/integrations', icon: 'Cable', anyOf: ['integrations.manage'] },
       { key: 'auditLogs', href: '/audit-logs', icon: 'ScrollText', anyOf: ['audit.view'] },
       { key: 'systemHealth', href: '/system-health', icon: 'HeartPulse', anyOf: ['system.health'] },
-      { key: 'settings', href: '/settings', icon: 'Settings', anyOf: [] },
     ],
   },
 ];
@@ -103,4 +100,9 @@ export function findNavItem(pathname: string, nav: NavGroup[] = NAV): NavItem | 
 export function canAccessRoute(pathname: string, perms: PermissionSet, nav: NavGroup[] = NAV): boolean {
   const item = findNavItem(pathname, nav);
   return !item || canAny(perms, item.anyOf);
+}
+
+/** Where a user lands after signing in: straight to finding images, or the dashboard for roles that do not search. */
+export function homeFor(perms: PermissionSet): string {
+  return canAny(perms, ['resources.search']) ? '/resources' : '/dashboard';
 }

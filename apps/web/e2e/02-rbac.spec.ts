@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { login, logout } from './helpers';
+import { login, logout, openNav } from './helpers';
 
 async function navKeys(page: Page): Promise<string[]> {
   await expect(page.getByTestId('sidebar-nav')).toBeVisible();
@@ -13,6 +13,7 @@ test.describe('role-based navigation', () => {
     await login(page, 'admin');
     const admin = await navKeys(page);
     for (const key of [...ADMIN_ONLY, 'dashboard', 'resources', 'aiWorkspace', 'employees', 'subscriptions', 'credits', 'approvals', 'reports', 'settings']) expect(admin, `admin sees ${key}`).toContain(key);
+    await openNav(page, 'dashboard');
     await expect(page.getByTestId('admin-stats')).toBeVisible();
     await page.goto('/integrations');
     await expect(page.getByTestId('connection-list')).toBeVisible();
@@ -24,6 +25,7 @@ test.describe('role-based navigation', () => {
     expect(employee).not.toContain('aiWorkspace');
     expect(employee).not.toContain('employees');
     for (const key of ['dashboard', 'notifications', 'resources', 'approvals', 'settings']) expect(employee).toContain(key);
+    await openNav(page, 'dashboard');
     await expect(page.getByTestId('employee-stats')).toBeVisible();
     // Hidden routes are also blocked when opened directly.
     for (const route of ['/integrations', '/audit-logs', '/roles', '/ai-workspace']) {

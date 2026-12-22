@@ -21,7 +21,7 @@ test.describe('authentication', () => {
 
   test('sign in, session survives a reload, tokens stay out of web storage, sign out', async ({ page }) => {
     await login(page, 'employee');
-    await expect(page.getByTestId('employee-stats')).toBeVisible();
+    await expect(page.getByTestId('resource-search-form')).toBeVisible();
 
     // The access token is kept in memory only: nothing token-like may be written to web storage.
     // eslint-disable-next-line no-restricted-globals -- the test inspects web storage to prove nothing is written there
@@ -32,7 +32,7 @@ test.describe('authentication', () => {
     // A full reload restores the session from the httpOnly refresh cookie.
     await page.reload();
     await expect(page.getByTestId('user-menu')).toBeVisible();
-    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page).toHaveURL(/\/resources/);
 
     await logout(page);
     await expect(page.getByTestId('login-form')).toBeVisible();

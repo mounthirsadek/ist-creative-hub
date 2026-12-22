@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { expectNoHorizontalOverflow, newSession, openNav, settle, shot } from './helpers';
+import { clickNav, expectNoHorizontalOverflow, newSession, openNav, settle, shot } from './helpers';
 
 /** Admin UI checks and the showcase screenshots (2x device scale). One admin session is shared. */
 test.describe.configure({ mode: 'serial' });
@@ -25,6 +25,7 @@ async function setLanguage(lang: 'en' | 'ar') {
 
 test('dashboard (light): demo banner, mock labelling, charts', async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await openNav(page, 'dashboard');
   await setTheme('light');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await expect(page.getByTestId('admin-stats')).toBeVisible();
@@ -129,7 +130,7 @@ for (const vp of VIEWPORTS) {
     for (const key of ROUTES) {
       if (vp.width < 1024) {
         await page.getByTestId('mobile-nav-button').click();
-        await page.getByTestId('mobile-nav').getByTestId(`nav-${key}`).click();
+        await clickNav(page.getByTestId('mobile-nav'), key);
         await expect(page.getByTestId('mobile-nav')).toBeHidden();
       } else {
         await openNav(page, key);

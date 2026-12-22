@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NAV, canAccessRoute, canAll, canAny, filterNav, findNavItem } from './nav';
+import { NAV, canAccessRoute, canAll, canAny, filterNav, findNavItem, homeFor } from './nav';
 
 const keys = (perms: readonly string[]) => filterNav(perms).flatMap((g) => g.items.map((i) => i.key));
 
@@ -9,7 +9,7 @@ const ALL = [...new Set(NAV.flatMap((g) => g.items.flatMap((i) => i.anyOf)))];
 
 describe('navigation filtering', () => {
   it('shows only the universal items to a user with no permissions', () => {
-    expect(keys([])).toEqual(['dashboard', 'notifications', 'approvals', 'settings']);
+    expect(keys([])).toEqual(['approvals', 'dashboard', 'notifications', 'settings']);
   });
 
   it('hides administration from employees and designers', () => {
@@ -55,6 +55,11 @@ describe('route guards', () => {
     expect(findNavItem('/reports')?.key).toBe('reports');
     expect(findNavItem('/resources-old')).toBeUndefined();
     expect(findNavItem('/usage-analytics')?.key).toBe('usageAnalytics');
+  });
+
+  it('lands on search when the user can search, otherwise on the dashboard', () => {
+    expect(homeFor(EMPLOYEE)).toBe('/resources');
+    expect(homeFor(['audit.view'])).toBe('/dashboard');
   });
 
   it('canAny / canAll accept arrays and sets', () => {

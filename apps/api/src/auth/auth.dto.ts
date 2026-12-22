@@ -20,6 +20,11 @@ export class TwoFactorVerifyDto {
   code: string;
 }
 
+export class ExtensionTokenDto {
+  @IsString() @MinLength(20) @MaxLength(200)
+  refreshToken: string;
+}
+
 export class TotpCodeDto {
   @IsString() @Length(6, 6)
   code: string;

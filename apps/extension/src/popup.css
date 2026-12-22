@@ -1,0 +1,26 @@
+:root { color-scheme: light dark; --bg: #fff; --fg: #10242e; --muted: #526370; --line: #d5dee3; --soft: #f1f5f7; --accent: #0f766e; --accent-fg: #fff; --bad: #b42318; --good: #0f766e; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0d1a21; --fg: #e8f0f3; --muted: #9db0ba; --line: #2a3f4a; --soft: #14252e; --accent: #2dd4bf; --accent-fg: #06231f; --bad: #ff9b8f; --good: #5eead4; } }
+* { box-sizing: border-box; }
+body { width: 340px; margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, 'Segoe UI', Tahoma, sans-serif; }
+header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+header button { margin-inline-start: auto; }
+main { padding: 16px; display: grid; gap: 12px; }
+h1 { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+p { margin: 0; }
+.muted { color: var(--muted); font-size: 13px; }
+.bad { color: var(--bad); }
+.good { color: var(--good); font-weight: 600; }
+.preview { width: 100%; height: 180px; object-fit: contain; background: var(--soft); border-radius: 10px; }
+label { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
+label.check { grid-template-columns: auto 1fr; align-items: start; gap: 8px; font-weight: 400; }
+input:not([type='checkbox']), select, textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; }
+form { display: grid; gap: 12px; }
+button { font: inherit; cursor: pointer; }
+.primary { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.primary:disabled { opacity: 0.55; cursor: default; }
+.link { border: 0; background: none; padding: 4px; color: var(--accent); font-size: 13px; text-decoration: none; }
+.link:hover { text-decoration: underline; }
+.policy { max-height: 180px; overflow: auto; padding: 10px; background: var(--soft); border-radius: 8px; white-space: pre-line; font-size: 13px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -13,6 +13,15 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { buttonClass } from '@/components/ui/button';
 import { isSafeHttpUrl } from '@/components/shared';
 
+/** Starts the file without a second click. The link stays on screen in case the browser blocks it. */
+function startFile(url: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.click();
+}
+
 export interface DownloadBody {
   providerKey: string;
   resourceId?: string;
@@ -47,6 +56,7 @@ export function useDownloadRequest() {
       try {
         const res = await withPolicyAck(() => api.post<DownloadResult>('/downloads', confirmDuplicate ? { ...body, confirmDuplicate: true } : body, { idempotencyKey: key }));
         setResult(res);
+        if (res.ticket && isSafeHttpUrl(res.ticket.url)) startFile(res.ticket.url);
         setDuplicate(null);
         intent.current = null;
         invalidate('/downloads', '/credits', '/dashboard', '/approvals', '/notifications', '/resources/recent');

@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth-user';
-import { CurrentUser, ReqMeta, RequestMeta, RequirePermissions } from '../common/decorators';
+import { AllowExtension, CurrentUser, ReqMeta, RequestMeta, RequirePermissions } from '../common/decorators';
 import { AppError } from '../common/http';
 import { orderBy, paged, paging } from '../common/pagination';
 import { PrismaService } from '../common/prisma.service';
@@ -23,7 +23,7 @@ export class ProjectsController {
     return { companyId: user.companyId, ...member };
   }
 
-  @Get() @RequirePermissions('projects.view')
+  @Get() @AllowExtension() @RequirePermissions('projects.view')
   async list(@CurrentUser() user: AuthUser, @Query() q: ProjectQuery) {
     if (q.companyId) this.scope.assertCompany(user, q.companyId);
     const where: Prisma.ProjectWhereInput = {

@@ -76,20 +76,18 @@
     "collapseSidebar": "Collapse sidebar",
     "skipToContent": "Skip to main content",
     "groups": {
-      "overview": "Overview",
-      "workspace": "Workspace",
-      "management": "Management",
-      "compliance": "Assets & compliance",
-      "analytics": "Analytics",
-      "administration": "Administration"
+      "more": "More",
+      "management": "People & budgets",
+      "analytics": "Reports",
+      "administration": "System"
     },
     "dashboard": "Dashboard",
     "notifications": "Notifications",
-    "resources": "Resource search",
-    "aiWorkspace": "AI workspace",
+    "resources": "Find images",
+    "aiWorkspace": "Create with AI",
     "projects": "Projects",
     "favorites": "Favorites",
-    "downloads": "Download history",
+    "downloads": "My downloads",
     "companies": "Companies",
     "departments": "Departments",
     "employees": "Employees",
@@ -97,7 +95,7 @@
     "subscriptions": "Subscriptions",
     "providers": "Providers",
     "credits": "Credits & budgets",
-    "approvals": "Approval center",
+    "approvals": "Approvals",
     "assets": "Asset library",
     "licenses": "License records",
     "reports": "Reports",
@@ -106,7 +104,8 @@
     "integrations": "Integrations",
     "auditLogs": "Audit logs",
     "systemHealth": "System health",
-    "settings": "Settings"
+    "settings": "Settings",
+    "extension": "Chrome extension"
   },
   "topbar": {
     "allCompanies": "All companies",
@@ -565,7 +564,7 @@
       "panoramic": "Panoramic"
     },
     "searchLabel": "Search resources",
-    "searchPlaceholder": "e.g. business team meeting",
+    "searchPlaceholder": "Type a keyword or paste an image link",
     "search": "Search",
     "type": "Type",
     "orientation": "Orientation",
@@ -599,10 +598,11 @@
     "resourceUrl": "Resource URL",
     "resourceUrlHint": "Must be a link on the provider's official website.",
     "submitRequest": "Submit request",
-    "linkLabel": "Open from a link",
-    "linkHint": "Paste the page address of an image from magnific.com or freepik.com. It opens here, ready to download.",
+    "linkHint": "You can paste the page address of an image from magnific.com or freepik.com: it opens here, ready to download.",
     "linkOpen": "Open",
-    "perPage": "Images per page"
+    "perPage": "Images per page",
+    "filters": "Filters",
+    "moreDetails": "Licence and details"
   },
   "favorites": {
     "subtitle": "Resources you saved for later.",
@@ -1600,5 +1600,19 @@
     "Annual expenditure": "Annual expenditure",
     "Unused subscriptions": "Unused subscriptions",
     "Audit activity": "Audit activity"
+  },
+  "extension": {
+    "subtitle": "Download an image from the page you are viewing, without opening this site.",
+    "installTitle": "Install once",
+    "download": "Download the extension",
+    "s1": "Unzip the file into a folder you will keep.",
+    "s2": "In Chrome, open chrome://extensions and turn on Developer mode.",
+    "s3": "Click Load unpacked and choose the unzipped folder.",
+    "s4": "Pin the icon from the puzzle menu, click it and sign in with your company account.",
+    "useTitle": "Use it every day",
+    "u1": "Browse magnific.com normally. You do not need an account there.",
+    "u2": "Open an image and click the extension icon, or right-click an image link in the results.",
+    "u3": "Click Download. The licence and credits are recorded as usual.",
+    "privacy": "The extension sees the address of the page only when you click it. It does not read page content or cookies, and it can do nothing in your account except download images."
   }
 }

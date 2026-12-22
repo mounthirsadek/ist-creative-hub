@@ -165,4 +165,42 @@ describe('Authentication & sessions', () => {
     expect(rows.some((r) => r.result === 'FAILURE')).toBe(true);
     expect(JSON.stringify(rows)).not.toContain(PASSWORD);
   });
+
+  describe('browser extension sessions', () => {
+    const post = (path: string, body: object) => raw(app).post(`/api/v1/auth/extension/${path}`).send(body);
+    const get = (path: string, token: string) => raw(app).get(`/api/v1${path}`).set('Authorization', `Bearer ${token}`);
+
+    it('reach only the routes a download needs, even for an administrator', async () => {
+      const res = await post('login', { email: 'admin@test.local', password: PASSWORD });
+      expect(res.status).toBe(200);
+      expect(res.headers['set-cookie']).toBeUndefined();
+      const token = res.body.accessToken;
+      expect((await get('/auth/me', token)).status).toBe(200);
+      expect((await get('/providers', token)).status).toBe(200);
+      expect((await get('/downloads', token)).status).toBe(200);
+      for (const path of ['/users', '/audit-logs', '/companies', '/roles', '/credits/accounts', '/assets', '/resources/search?term=a'])
+        expect([path, (await get(path, token)).status]).toEqual([path, 403]);
+      expect((await raw(app).post('/api/v1/auth/password/change').set('Authorization', `Bearer ${token}`).send({ currentPassword: PASSWORD, newPassword: 'Another-Passw0rd!' })).status).toBe(403);
+    });
+
+    it('rotate, detect reuse, sign out, and cannot be exchanged for a web session', async () => {
+      const first = (await post('login', { email: 'designer2@test.local', password: PASSWORD })).body;
+      const asWeb = await raw(app).post('/api/v1/auth/refresh').set(webHeaders).set('Cookie', `ich_rt=${first.refreshToken}`);
+      expect(asWeb.status).toBe(401);
+      const second = await post('refresh', { refreshToken: first.refreshToken });
+      expect(second.status).toBe(200);
+      expect((await get('/users', second.body.accessToken)).status).toBe(403); // the limit survives rotation
+      expect((await post('refresh', { refreshToken: first.refreshToken })).status).toBe(401);
+      expect((await post('refresh', { refreshToken: second.body.refreshToken })).status).toBe(401); // whole family revoked
+      const again = (await post('login', { email: 'designer2@test.local', password: PASSWORD })).body;
+      expect((await post('logout', { refreshToken: again.refreshToken })).status).toBe(204);
+      expect((await post('refresh', { refreshToken: again.refreshToken })).status).toBe(401);
+    });
+
+    it('do not accept a web refresh token', async () => {
+      const web = await login('designer2@test.local', PASSWORD);
+      const cookie = String(web.headers['set-cookie']).match(/ich_rt=([^;]+)/)![1];
+      expect((await post('refresh', { refreshToken: decodeURIComponent(cookie) })).status).toBe(401);
+    });
+  });
 });

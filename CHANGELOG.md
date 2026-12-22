@@ -3,6 +3,16 @@
 All notable changes to IST Creative Hub. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] — 2026-12-22
+### Fixed
+- API image failed to build and `migrate` could not run: the Prisma CLI was missing from the production bundle and `npx`
+  fetched an incompatible major version. It is now a pinned production dependency.
+- Worker and ClamAV had no outbound network, so provider jobs, e-mail and signature updates could not work.
+### Changed
+- Bundled object storage is now VersityGW (services `storage`, `storage-init`; volume `storage-data`): the MinIO images are no longer
+  available on Docker Hub. Backup and restore use the AWS CLI.
+- Coolify guide: only the web and storage services need a domain.
+
 ## [1.0.0] — 2026-12-18
 First release.
 
@@ -34,7 +44,7 @@ First release.
 - **Notifications**: in-app, e-mail, Slack / Teams webhook, de-duplicated.
 - **Audit**: append-only audit log enforced by database triggers.
 - **Web application**: English (LTR) and Arabic (RTL), light and dark themes, responsive layout.
-- **Operations**: Dockerfiles, Compose stack (PostgreSQL, Redis, MinIO, ClamAV, Nginx, Prometheus, Grafana), Traefik
+- **Operations**: Dockerfiles, Compose stack (PostgreSQL, Redis, S3 storage, ClamAV, Nginx, Prometheus, Grafana), Traefik
   overlay, Coolify and Cloudflare Zero Trust instructions, health checks, metrics, OpenTelemetry tracing, backup and
   restore scripts, first-administrator CLI, CI workflow.
 - **Documentation**: requirements, architecture, database design and ERD, provider integrations, subscriptions, credit

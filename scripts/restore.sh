@@ -30,9 +30,8 @@ docker compose exec -T postgres pg_restore -U "${POSTGRES_USER:-ich}" -d "${POST
 
 if [ -d "$SRC/objects" ]; then
   echo "[restore] Restoring object storage"
-  docker compose run --rm --no-deps -T -v "$(cd "$SRC/objects" && pwd):/backup:ro" \
-    -e S3_ACCESS_KEY -e S3_SECRET_KEY -e S3_BUCKET="${S3_BUCKET:-ich-assets}" --entrypoint /bin/sh minio-init \
-    -c 'mc alias set local http://minio:9000 "$S3_ACCESS_KEY" "$S3_SECRET_KEY" >/dev/null && mc mirror --overwrite /backup local/$S3_BUCKET'
+  docker compose run --rm --no-deps -T -v "$(cd "$SRC/objects" && pwd):/backup:ro" --entrypoint /bin/sh storage-init \
+    -c 'aws s3 sync --only-show-errors /backup "s3://$S3_BUCKET"'
 fi
 
 echo "[restore] Applying any newer migrations and starting the application"

@@ -39,7 +39,7 @@ docker-compose.yml         Production stack        docker-compose.dev.yml   Loca
 ```
 
 ## Quick start (development)
-Requirements: Node 22, pnpm 10, Docker (for PostgreSQL, Redis, MinIO, Mailpit).
+Requirements: Node 22, pnpm 10, Docker (for PostgreSQL, Redis, S3 storage, Mailpit).
 ```bash
 docker compose -f docker-compose.dev.yml up -d
 cp apps/api/.env.development.example apps/api/.env      # then replace the three "replace-with…" secrets
@@ -105,8 +105,7 @@ Results of the last run: [`docs/TESTING-REPORT.md`](docs/TESTING-REPORT.md).
    go-live checklist in `docs/PROVIDER-INTEGRATIONS.md` §7 before enabling a live connection.
 2. **Provider balance and prices are not available through the API.** Credits are an internal unit; monetary values
    are estimates until Finance reconciles them manually.
-3. **Container images were not built or run** during development (no Docker daemon). Compose files pass
-   `docker compose config`; do a first build on staging.
+3. **Containers**: Images were built and the full stack run on 2026-12-22 (sign-in, upload, malware rejection, signed download, backup and restore). The sandbox could not reach the Debian mirrors, so the API image was tested on `node:22-bookworm` without the `apt-get` steps; it has not been deployed on Coolify itself.
 4. **Envato Elements is a manual workflow** by necessity. The hub cannot verify that a download really happened; it
    records the employee's confirmation.
 5. **Identity**: one OIDC provider per deployment; no SAML, SCIM or WebAuthn.

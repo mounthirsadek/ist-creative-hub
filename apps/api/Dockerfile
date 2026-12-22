@@ -15,7 +15,7 @@ RUN pnpm --filter @ich/api build
 # Self-contained production bundle (production dependencies only) in /out.
 RUN pnpm --filter @ich/api deploy --prod --legacy /out \
  && cp -r apps/api/dist /out/dist \
- && cd /out && npx prisma generate
+ && cd /out && node_modules/.bin/prisma generate
 
 FROM base AS runtime
 ENV NODE_ENV=production PORT=4000

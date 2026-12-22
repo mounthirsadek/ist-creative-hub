@@ -14,12 +14,12 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["127.0.0.1:6379:6379"]
-  minio:
-    image: minio/minio:latest
-    command: ["server", "/data", "--console-address", ":9001"]
-    environment: { MINIO_ROOT_USER: ich-dev, MINIO_ROOT_PASSWORD: ich-dev-secret }
-    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
-    volumes: ["minio-dev:/data"]
+  storage:
+    image: versity/versitygw:v1.12.0
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /data/objects/ich-assets && exec versitygw posix /data/objects"]
+    environment: { ROOT_ACCESS_KEY: ich-dev, ROOT_SECRET_KEY: ich-dev-secret, VGW_PORT: ":9000" }
+    ports: ["127.0.0.1:9000:9000"]
+    volumes: ["storage-dev:/data"]
   mailpit:
     image: axllent/mailpit:latest
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
@@ -29,4 +29,4 @@ services:
     ports: ["127.0.0.1:3310:3310"]
 volumes:
   pg-dev:
-  minio-dev:
+  storage-dev:

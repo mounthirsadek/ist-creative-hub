@@ -23,9 +23,8 @@ fi
 
 echo "[backup] Object storage → $OUT/objects"
 mkdir -p "$OUT/objects"
-docker compose run --rm --no-deps -T -v "$(cd "$OUT/objects" && pwd):/backup" \
-  -e S3_ACCESS_KEY -e S3_SECRET_KEY -e S3_BUCKET="${S3_BUCKET:-ich-assets}" --entrypoint /bin/sh minio-init \
-  -c 'mc alias set local http://minio:9000 "$S3_ACCESS_KEY" "$S3_SECRET_KEY" >/dev/null && mc mirror --overwrite --remove local/$S3_BUCKET /backup'
+docker compose run --rm --no-deps -T -v "$(cd "$OUT/objects" && pwd):/backup" --entrypoint /bin/sh storage-init \
+  -c 'aws s3 sync --only-show-errors "s3://$S3_BUCKET" /backup'
 
 ( cd "$OUT" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
 echo "$STAMP" > "$DEST/LATEST"

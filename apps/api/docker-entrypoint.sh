@@ -4,12 +4,12 @@ set -eu
 case "${1:-api}" in
   api)
     # Migrations are applied by the dedicated one-shot "migrate" service; RUN_MIGRATIONS=true is for single-container installs.
-    if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then npx prisma migrate deploy; fi
+    if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then node_modules/.bin/prisma migrate deploy; fi
     exec node dist/main.js ;;
   worker)
     exec node dist/worker.js ;;
   migrate)
-    exec npx prisma migrate deploy ;;
+    exec node_modules/.bin/prisma migrate deploy ;;
   create-admin)
     exec node dist/cli/create-admin.js ;;
   *)

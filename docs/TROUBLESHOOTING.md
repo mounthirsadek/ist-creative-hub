@@ -9,7 +9,7 @@ error carries a `requestId`; search the API logs for it.
 | API exits with "Invalid environment" | A required variable is missing, too short or still a placeholder — the message lists each one. In production the API also refuses `COOKIE_SECURE=false` and mock providers |
 | `migrate` fails | Database not reachable or credentials wrong (`DATABASE_URL`). Check `docker compose logs migrate postgres`. Never "fix" this by resetting the database |
 | API unhealthy, `/health/ready` shows `redis: false` | `REDIS_PASSWORD` mismatch or Redis not healthy |
-| `minio-init` fails | `S3_ACCESS_KEY` / `S3_SECRET_KEY` shorter than MinIO allows (3 / 8 characters) or changed after first start |
+| `storage-init` fails | `S3_ACCESS_KEY` / `S3_SECRET_KEY` missing, or the volume's filesystem lacks extended attributes (use ext4 or xfs) |
 | ClamAV unhealthy for several minutes after first start | It is downloading signatures (needs outbound access to the ClamAV mirrors and ~1.5 GB RAM) |
 | Web container cannot reach the API | `API_INTERNAL_URL` is a **build argument** of the web image (default `http://api:4000`); rebuild the image if your API service has another name |
 

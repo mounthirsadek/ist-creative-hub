@@ -22,7 +22,7 @@ adapters are tested against a scripted `fetch`, and workflow tests use the mock 
 | Dependency audit | `pnpm audit --prod` | 0 critical, 0 high, **3 moderate** (transitive: `uuid` and `glob` via `exceljs`, `semver` via `bullmq`) |
 | Compose files | `docker compose config -q` (base, proxy + monitoring profiles, Traefik overlay, dev) | pass |
 | Shell scripts | `bash -n` | pass |
-| **Docker image build / container run** | — | **not run** (no Docker daemon in the build environment) |
+| **Docker image build / container run** | `docker build`, `docker compose up` | pass, with one limit: Images were built and the full stack run on 2026-12-22 (sign-in, upload, malware rejection, signed download, backup and restore). The sandbox could not reach the Debian mirrors, so the API image was tested on `node:22-bookworm` without the `apt-get` steps; it has not been deployed on Coolify itself. |
 | **Live provider calls** | — | **not run** (no credentials; provider documentation hosts unreachable) |
 
 ## 2. API test suites
@@ -60,10 +60,10 @@ adapters are tested against a scripted `fetch`, and workflow tests use the mock 
 | Table pages overflowed at tablet width; several smaller layout issues | responsive e2e + screenshots | Fixed |
 
 ## 5. Not tested — do this on staging
-1. Build both images and start the full Compose stack; run the first-administrator command.
+1. Build both unmodified images and deploy on the target host (Coolify).
 2. Live Freepik/Magnific connection with a real key (checklist in `PROVIDER-INTEGRATIONS.md` §7).
 3. OIDC sign-in against the real identity provider (only the protocol logic is covered, with a simulated provider).
-4. SMTP delivery, Slack/Teams webhooks, ClamAV with real signatures, S3/MinIO signed URLs through the public hostname.
+4. SMTP delivery, Slack/Teams webhooks, ClamAV with real signatures, S3 signed URLs through the public hostname.
 5. Backup and restore rehearsal.
 6. In the browser, these flows were not driven end-to-end (they are covered at API level): live-provider wizard steps
    3–10, 2FA enrolment, file upload, report export download, saving organisation settings.

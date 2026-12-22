@@ -81,7 +81,7 @@ database level. Read access needs `audit.view`; there is no API to change or del
 
 ## 7. Infrastructure
 - Containers run as a non-root user with a read-only root file system, `no-new-privileges` and dropped capabilities.
-- Only the reverse proxy is published; PostgreSQL, Redis, MinIO and ClamAV stay on the internal network.
+- Only the reverse proxy is published; PostgreSQL and Redis stay on the internal network. Storage, ClamAV and the worker also join `edge` for outbound access or signed downloads, but publish no ports.
 - `/metrics` requires `METRICS_TOKEN`; Swagger is off unless `SWAGGER_ENABLED=true`.
 - Put the application behind **Cloudflare Zero Trust** (Access policy on the hostname, see `DEPLOYMENT-GUIDE.md` §7) so
   that it is not reachable from the open internet even before the application login.

@@ -10,7 +10,7 @@ flowchart LR
   web -. server-side rewrite .-> api
   api --> pg[(PostgreSQL 16)]
   api --> redis[(Redis 7)]
-  api --> s3[(S3 / MinIO)]
+  api --> s3[(S3 storage)]
   api --> clam[ClamAV]
   worker[Worker<br/>NestJS context] --> pg
   worker --> redis
@@ -33,7 +33,7 @@ website and the hub records the request, approval and licence.
 | `apps/api` (`worker.ts`) | Same code base, no HTTP API | Job consumer (AI submit/poll) and scheduler (reminders, expiry, monthly credits, reports, health checks, retention) |
 | PostgreSQL | 16 | System of record; append-only ledger and audit log enforced by triggers |
 | Redis | 7 | BullMQ queue, rate-limit counters, scheduler locks |
-| Object storage | S3 API (MinIO in compose) | Private bucket for assets, AI outputs, licence certificates; access by short-lived signed URL |
+| Object storage | S3 API (VersityGW in compose) | Private bucket for assets, AI outputs, licence certificates; access by short-lived signed URL |
 | ClamAV | clamd INSTREAM | Malware scan of every upload |
 | Observability | pino JSON logs, prom-client, OpenTelemetry (optional), Prometheus, Grafana | Logs, metrics, traces, alerts |
 

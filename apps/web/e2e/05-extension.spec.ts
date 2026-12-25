@@ -48,7 +48,13 @@ test('signs in, opens the item and downloads it', async () => {
   }
   await expect(download).toBeVisible();
   await expect(popup.locator('h1')).toContainText('[MOCK]');
+  await expect(popup.locator('#account')).toContainText(`${emailOf('designer')} · IST Markets`);
   await popup.screenshot({ path: shot('extension-popup.png') });
+
+  // An account whose company has no credits is told exactly which company that is.
+  await context.route('**/api/v1/downloads', (r) => r.fulfill({ status: 402, json: { error: { code: 'NO_CREDIT_ALLOCATION', message: 'none' } } }), { times: 1 });
+  await download.click();
+  await expect(popup.getByRole('alert')).toContainText('IST Markets has no credits yet');
 
   await download.click();
   await expect(popup.locator('#saved')).toBeVisible();

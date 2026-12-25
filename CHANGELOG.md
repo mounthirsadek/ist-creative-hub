@@ -3,6 +3,10 @@
 All notable changes to IST Creative Hub. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] — 2026-12-25
+### Changed
+- Extension 1.0.1 shows which account and company it is signed in with, and names the company when it has no credits.
+
 ## [1.1.1] — 2026-12-22
 ### Fixed
 - A new installation had no way to create its first credit account, so every download was refused: **Credits & budgets → Add credits**, also

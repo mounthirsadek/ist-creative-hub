@@ -3,6 +3,7 @@ import { translator } from './i18n.js';
 
 const app = document.getElementById('app');
 const logoutButton = document.getElementById('logout');
+const account = document.getElementById('account');
 let t = translator(navigator.language);
 let me = null;
 
@@ -50,6 +51,7 @@ function action(button, error, fn) {
 function loginView(note) {
   me = null;
   logoutButton.hidden = true;
+  account.hidden = true;
   const email = h('input', { type: 'email', autocomplete: 'username', required: true, dir: 'ltr', id: 'email' });
   const password = h('input', { type: 'password', autocomplete: 'current-password', required: true, dir: 'ltr', id: 'password' });
   const button = h('button', { className: 'primary', type: 'submit' }, t('signIn'));
@@ -153,6 +155,11 @@ async function itemView(url) {
     } catch (err) {
       button.textContent = direct ? t('download') : t('request');
       if (err.code === 'POLICY_ACK_REQUIRED') return policyView(err.details ?? { providerKey: d.providerKey }, () => itemView(url));
+      if (err.code === 'NO_CREDIT_ALLOCATION') {
+        error.textContent = t('noCredits', me.company.name);
+        if (can('credits.manage')) error.append(' ', hubLink('/credits?tab=accounts&add=1', t('addCredits')));
+        return;
+      }
       if (err.code !== 'DUPLICATE_REQUEST') throw err;
       confirmed = true;
       button.textContent = t('again');
@@ -180,6 +187,9 @@ async function start() {
   }
   setLanguage(me.locale);
   logoutButton.hidden = false;
+  // The hub may be open under another account, so always say whose permissions and credits apply here.
+  account.textContent = `${me.fullName} · ${me.email} · ${me.company.name}`;
+  account.hidden = false;
   if (me.mustChangePassword) return messageView(t('changePassword'), '', hubLink('/change-password', t('openHub')));
 
   const { pendingLink } = await chrome.storage.session.get('pendingLink');

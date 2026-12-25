@@ -1,5 +1,9 @@
 # Database design
 
+> Since 1.2.0 access and credits live on `users` (`isAdmin`, `permissions`) and on the USER credit account. `companies`, `departments`,
+> `projects`, `project_members`, `roles`, `role_permissions`, `user_roles`, provider access grants and `budget_allocations` are legacy
+> tables: their rows stay for history and are not used by the application.
+
 PostgreSQL 16, managed with Prisma Migrate. Schema: `apps/api/prisma/schema.prisma`. Diagram: [`ERD.md`](ERD.md).
 
 ## Conventions

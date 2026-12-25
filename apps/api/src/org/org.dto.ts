@@ -1,62 +1,40 @@
-import { ProjectStatus, RoleScope, UserStatus } from '@prisma/client';
-import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEmail, IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from 'class-validator';
+import { UserStatus } from '@prisma/client';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { PASSWORD_MESSAGE, PASSWORD_RULE } from '../auth/auth.dto';
 import { PageQuery } from '../common/pagination';
+import { ALL_PERMISSION_KEYS, PermissionKey } from '../common/permissions';
 
-export class CompanyDto {
-  @IsString() @MinLength(2) @MaxLength(120) name: string;
-  @IsOptional() @IsString() @Matches(/^[a-z0-9-]{2,60}$/) slug?: string;
-  @IsOptional() @IsString() @MaxLength(200) legalName?: string;
-  @IsOptional() @Matches(/^#[0-9a-fA-F]{6}$/) brandColor?: string;
-  @IsOptional() @IsString() @MaxLength(500) @Matches(/^https:\/\//) logoUrl?: string;
-  @IsOptional() @Matches(/^[A-Z]{3}$/) defaultCurrency?: string;
-  @IsOptional() @IsBoolean() isActive?: boolean;
-}
-
-export class DepartmentDto {
-  @IsString() companyId: string;
-  @IsString() @MinLength(2) @MaxLength(120) name: string;
-  @IsOptional() @IsString() @MaxLength(30) code?: string;
-  @IsOptional() @IsString() managerId?: string | null;
-}
-
-export class DepartmentQuery extends PageQuery {
-  @IsOptional() @IsString() companyId?: string;
-}
+const MAX_CREDITS = 100_000_000;
 
 export class UserQuery extends PageQuery {
-  @IsOptional() @IsString() companyId?: string;
-  @IsOptional() @IsString() departmentId?: string;
   @IsOptional() @IsEnum(UserStatus) status?: UserStatus;
-  @IsOptional() @IsString() role?: string;
 }
 
-export class CreateUserDto {
-  @IsString() @MinLength(1) @MaxLength(40) employeeId: string;
+/** Access and credits live on the account itself. */
+class AccountSettingsDto {
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(40) employeeId?: string;
+  @IsOptional() @IsString() @MaxLength(120) jobTitle?: string;
+  /** Full access to everything, including other administrators. */
+  @IsOptional() @IsBoolean() isAdmin?: boolean;
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @IsIn(ALL_PERMISSION_KEYS, { each: true }) permissions?: PermissionKey[];
+  /** Credits the person can spend from now on (replaces the current available balance). */
+  @IsOptional() @IsInt() @Min(0) @Max(MAX_CREDITS) credits?: number;
+  /** Credits the person starts every month with; 0 switches the monthly renewal off. */
+  @IsOptional() @IsInt() @Min(0) @Max(MAX_CREDITS) monthlyCredits?: number;
+  @IsOptional() @IsInt() @Min(0) dailyDownloadLimit?: number | null;
+  @IsOptional() @IsInt() @Min(0) monthlyDownloadLimit?: number | null;
+}
+
+export class CreateUserDto extends AccountSettingsDto {
   @IsString() @MinLength(2) @MaxLength(160) fullName: string;
   @IsEmail() @MaxLength(254) email: string;
-  @IsString() companyId: string;
-  @IsOptional() @IsString() departmentId?: string | null;
-  @IsOptional() @IsString() @MaxLength(120) jobTitle?: string;
-  @IsOptional() @IsString() managerId?: string | null;
-  @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) roleKeys: string[];
-  /** Optional initial password. When omitted the employee signs in with SSO or receives an admin-issued temporary password. */
+  /** Optional initial password. When omitted a temporary password is generated and shown once. */
   @IsOptional() @Matches(PASSWORD_RULE, { message: PASSWORD_MESSAGE }) password?: string;
-  @IsOptional() @IsInt() @Min(0) dailyDownloadLimit?: number | null;
-  @IsOptional() @IsInt() @Min(0) monthlyDownloadLimit?: number | null;
 }
 
-export class UpdateUserDto {
-  @IsOptional() @IsString() @MinLength(1) @MaxLength(40) employeeId?: string;
+export class UpdateUserDto extends AccountSettingsDto {
   @IsOptional() @IsString() @MinLength(2) @MaxLength(160) fullName?: string;
   @IsOptional() @IsEmail() @MaxLength(254) email?: string;
-  @IsOptional() @IsString() companyId?: string;
-  @IsOptional() @IsString() departmentId?: string | null;
-  @IsOptional() @IsString() @MaxLength(120) jobTitle?: string;
-  @IsOptional() @IsString() managerId?: string | null;
-  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) roleKeys?: string[];
-  @IsOptional() @IsInt() @Min(0) dailyDownloadLimit?: number | null;
-  @IsOptional() @IsInt() @Min(0) monthlyDownloadLimit?: number | null;
 }
 
 export class StatusDto {
@@ -67,35 +45,4 @@ export class StatusDto {
 export class ProfileDto {
   @IsOptional() @IsIn(['en', 'ar']) locale?: string;
   @IsOptional() @IsIn(['light', 'dark', 'system']) theme?: string;
-}
-
-export class RoleDto {
-  @IsOptional() @IsString() @Matches(/^[a-z0-9_]{2,50}$/) key?: string;
-  @IsString() @MinLength(2) @MaxLength(80) name: string;
-  @IsOptional() @IsString() @MaxLength(300) description?: string;
-  @IsEnum(RoleScope) scope: RoleScope;
-  @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) permissions: string[];
-}
-
-export class ProjectDto {
-  @IsString() companyId: string;
-  @IsOptional() @IsString() departmentId?: string | null;
-  @IsString() @Matches(/^[A-Za-z0-9-_]{2,30}$/) code: string;
-  @IsString() @MinLength(2) @MaxLength(160) name: string;
-  @IsOptional() @IsString() @MaxLength(2000) description?: string;
-  @IsOptional() @IsString() @MaxLength(160) clientName?: string;
-  @IsOptional() @IsEnum(ProjectStatus) status?: ProjectStatus;
-  @IsOptional() @IsDateString() startDate?: string;
-  @IsOptional() @IsDateString() endDate?: string;
-  @IsOptional() @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) memberIds?: string[];
-}
-
-export class ProjectQuery extends PageQuery {
-  @IsOptional() @IsString() companyId?: string;
-  @IsOptional() @IsEnum(ProjectStatus) status?: ProjectStatus;
-  @IsOptional() @IsIn(['true', 'false']) mine?: string;
-}
-
-export class MembersDto {
-  @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) userIds: string[];
 }

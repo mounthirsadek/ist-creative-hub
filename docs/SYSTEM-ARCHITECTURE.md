@@ -41,13 +41,13 @@ website and the hub records the request, approval and licence.
 | Folder | Contents |
 | --- | --- |
 | `config` | Validated environment (`env.ts`) with production safety checks |
-| `common` | Prisma, crypto, guards, permissions, scope (tenant isolation), audit, errors, metrics, logging, throttling |
+| `common` | Prisma, crypto, guards, permissions, scope (own records or everyone's), audit, errors, metrics, logging, throttling |
 | `auth` | Password login, refresh rotation, TOTP 2FA, OIDC SSO |
-| `org` | Companies, departments, users, roles, projects |
+| `org` | Users: account type, permissions, credits, limits |
 | `providers` | Adapter interface, adapters, connection wizard, access grants, policies |
 | `subscriptions` | Subscription centre, seats, reminders, insights |
 | `creative` | Resource search, downloads, AI generation jobs |
-| `credits` | Credit accounts, ledger, budgets |
+| `credits` | Credit accounts, ledger, download limits |
 | `approvals` | Rules and requests |
 | `assets` | Asset library, licence records |
 | `reports` | Report engine, exporters, schedules |
@@ -56,7 +56,7 @@ website and the hub records the request, approval and licence.
 Request pipeline: `RequestContextMiddleware` (request id) → `JwtAuthGuard` (verifies the token **and reloads the
 principal from the database**, so suspension and permission changes apply on the next request) → `AppThrottlerGuard`
 (Redis, per user or IP) → `PermissionsGuard` → `ValidationPipe` (whitelist, unknown fields rejected) → controller →
-`ScopeService` (tenant filter on every query) → `AllExceptionsFilter` (uniform error body, no internals leaked).
+`ScopeService` (own-records filter on every query) → `AllExceptionsFilter` (uniform error body, no internals leaked).
 
 ## 4. Provider adapter architecture
 ```mermaid
@@ -102,7 +102,7 @@ sequenceDiagram
   E->>A: POST /downloads (Idempotency-Key)
   A->>A: permission, access grant, connection, policy ack
   A->>P: GET resource detail (server-side key)
-  A->>A: project, duplicate check, limits, approval rules
+  A->>A: duplicate check, limits, approval rules
   A->>A: reserve credits (row locks)
   alt approval required
     A-->>E: PENDING_APPROVAL
@@ -126,11 +126,10 @@ approval (if a rule requires it) → the employee opens the official link and do
 download → the hub creates the licence record and completes the request. The hub never touches Envato.
 
 ## 6. Data and tenancy
-One organisation, many companies. Every business row carries `companyId` (and `departmentId` / `userId` where relevant).
-`ScopeService` turns the caller's highest role scope into a Prisma filter and is used by every list and every
-load-by-id; cross-tenant access returns **404**. Shared resources (provider connections, subscriptions covering several
-entities) are explicit: `ProviderConnection.companyId = NULL` means organisation-wide, and a subscription can only seat
-another company's employee when `coveredCompanyIds` contains it **and** `multiEntityLicenseConfirmed` is true.
+One organisation. Every business row carries `userId`. `ScopeService` limits an employee to their own rows; an administrator, or an account
+with a permission about other people, sees everyone's. It is used by every list and every load-by-id; a row outside it returns **404**.
+The tables `companies`, `departments`, `projects`, `roles` and `budget_allocations` and their columns are legacy: kept so that old
+history stays readable, never used to decide access.
 
 ## 7. Scalability and resilience
 - API and web are stateless; run several replicas behind the proxy. Rate limits and scheduler locks live in Redis.

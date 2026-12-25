@@ -174,11 +174,12 @@ export class AuthService {
       where: { id: user.id },
       select: {
         id: true, employeeId: true, fullName: true, email: true, jobTitle: true, locale: true, theme: true, twoFactorEnabled: true, mustChangePassword: true, lastLoginAt: true,
-        company: { select: { id: true, name: true, slug: true, brandColor: true, logoUrl: true, defaultCurrency: true } },
-        department: { select: { id: true, name: true } },
+        organization: { select: { id: true, name: true } },
       },
     });
-    return { ...row, roles: user.roleKeys, scope: user.scope, permissions: [...user.permissions].sort(), companyIds: user.companyIds };
+    const { organization, ...profile } = row;
+    // `company` is read by installed browser extensions (1.0.x); it now names the organization.
+    return { ...profile, company: organization, isAdmin: user.isAdmin, scope: user.scope, permissions: [...user.permissions].sort() };
   }
 
   async changePassword(user: AuthUser, currentPassword: string | undefined, newPassword: string, meta: RequestMeta) {

@@ -16,7 +16,6 @@ class CreateDownloadDto {
   @IsOptional() @IsString() @MaxLength(2000) resourceUrl?: string;
   @IsOptional() @IsString() @MaxLength(30) resourceType?: string;
   @IsOptional() @IsString() @MaxLength(20) fileFormat?: string;
-  @IsOptional() @IsString() projectId?: string | null;
   @IsOptional() @IsString() @MaxLength(1000) justification?: string;
   @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
 }
@@ -29,11 +28,10 @@ class ReportDto {
 class DownloadQuery extends PageQuery {
   @IsOptional() @IsEnum(DownloadStatus) status?: DownloadStatus;
   @IsOptional() @IsString() providerKey?: string;
-  @IsOptional() @IsString() projectId?: string;
   @IsOptional() @IsString() userId?: string;
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
-  /** `all` lists every request inside the caller's scope (requires downloads.view_all). */
+  /** `all` lists every request (requires downloads.view_all). */
   @IsOptional() @IsString() view?: string;
 }
 
@@ -49,19 +47,16 @@ export class DownloadsController {
 
   @Get() @AllowExtension()
   async list(@CurrentUser() user: AuthUser, @Query() q: DownloadQuery) {
-    const scopeWhere = q.view === 'all' ? this.scope.ownOrScoped(user, 'downloads.view_all') : { userId: user.id };
+    const scopeWhere = q.view === 'all' ? this.scope.ownOr(user, 'downloads.view_all') : { userId: user.id };
     const where: Prisma.DownloadRequestWhereInput = {
-      ...(scopeWhere as object), status: q.status, providerKey: q.providerKey, projectId: q.projectId, ...(q.userId && q.view === 'all' ? { AND: [{ userId: q.userId }] } : {}),
+      ...(scopeWhere as object), status: q.status, providerKey: q.providerKey, ...(q.userId && q.view === 'all' ? { AND: [{ userId: q.userId }] } : {}),
       ...(q.from || q.to ? { createdAt: { gte: q.from ? new Date(q.from) : undefined, lte: q.to ? new Date(q.to) : undefined } } : {}),
       ...(q.q ? { resourceTitle: { contains: q.q, mode: 'insensitive' } } : {}),
     };
     const { skip, take } = paging(q);
     const [rows, total] = await Promise.all([this.prisma.downloadRequest.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take }), this.prisma.downloadRequest.count({ where })]);
-    const [users, projects] = await Promise.all([
-      this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, fullName: true } }),
-      this.prisma.project.findMany({ where: { id: { in: rows.map((r) => r.projectId).filter(Boolean) as string[] } }, select: { id: true, name: true, code: true } }),
-    ]);
-    return paged(rows.map((r) => ({ ...this.downloads.serialize(r), userName: users.find((u) => u.id === r.userId)?.fullName, project: projects.find((p) => p.id === r.projectId) ?? null })), total, q);
+    const users = await this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, fullName: true } });
+    return paged(rows.map((r) => ({ ...this.downloads.serialize(r), userName: users.find((u) => u.id === r.userId)?.fullName })), total, q);
   }
 
   @Post() @AllowExtension() @RequireAnyPermission('downloads.request', 'downloads.execute')

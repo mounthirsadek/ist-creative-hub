@@ -1,15 +1,13 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ConnectionMode } from '@prisma/client';
-import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsInt, IsObject, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsObject, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
 import { Response } from 'express';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth-user';
 import { AllowExtension, CurrentUser, Public, ReqMeta, RequestMeta, RequireAnyPermission, RequirePermissions } from '../common/decorators';
 import { AppError } from '../common/http';
 import { PrismaService } from '../common/prisma.service';
-import { ScopeService } from '../common/scope.service';
 import { loadEnv } from '../config/env';
 import { mockSvg } from './adapters/mock.adapters';
 import { ProvidersService } from './providers.service';
@@ -19,7 +17,6 @@ class CreateConnectionDto {
   @IsString() @MinLength(2) @MaxLength(120) name: string;
   @IsEnum(ConnectionMode) mode: ConnectionMode;
   @IsOptional() @IsString() @MaxLength(120) accountType?: string;
-  @IsOptional() @IsString() companyId?: string | null;
 }
 class CredentialsDto {
   @IsString() @MinLength(8) @MaxLength(500) apiKey: string;
@@ -38,16 +35,6 @@ class BalanceDto {
   @IsInt() @Min(0) balance: number;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
-class GrantDto {
-  @IsOptional() @IsString() companyId?: string;
-  @IsOptional() @IsString() departmentId?: string;
-  @IsOptional() @IsString() userId?: string;
-  @IsBoolean() allowed: boolean;
-  @IsOptional() @IsArray() @ArrayMaxSize(100) @IsString({ each: true }) allowedModels?: string[];
-}
-class GrantsDto {
-  @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => GrantDto) grants: GrantDto[];
-}
 class PolicyDto {
   @IsString() providerKey: string;
   @IsString() @MinLength(3) @MaxLength(200) title: string;
@@ -57,26 +44,25 @@ class PolicyDto {
 @ApiTags('Providers & integrations') @ApiBearerAuth()
 @Controller('providers')
 export class ProvidersController {
-  constructor(private readonly providers: ProvidersService, private readonly prisma: PrismaService, private readonly scope: ScopeService, private readonly audit: AuditService) {}
+  constructor(private readonly providers: ProvidersService, private readonly prisma: PrismaService, private readonly audit: AuditService) {}
 
   @Get() @AllowExtension()
   @ApiOperation({ summary: 'Provider catalogue with the caller\'s effective access, capabilities, models and pending policy acknowledgements' })
   async catalogue(@CurrentUser() user: AuthUser) {
     const providers = await this.prisma.provider.findMany({ where: { isActive: true }, orderBy: { name: 'asc' } });
     return Promise.all(providers.map(async (p) => {
-      const rolePermitted = user.permissions.has(`providers.${p.key}.access`);
-      const access = await this.providers.accessFor(user, p.id);
-      const { connection } = await this.providers.findConnection(user.organizationId, user.companyId, p.key);
+      const permitted = user.permissions.has(`providers.${p.key}.access`);
+      const { connection } = await this.providers.findConnection(user.organizationId, p.key);
       const adapter = connection ? this.providers.adapterFor(p.key, connection.mode) : null;
       const enabled = ((connection?.entitlements ?? {}) as { enabledModels?: string[] }).enabledModels;
       const pending = await this.providers.pendingPolicies(user.id, p.id);
       return {
         key: p.key, name: p.name, description: p.description, websiteUrl: p.websiteUrl, integrationType: p.integrationType,
-        available: rolePermitted && access.allowed && !!connection,
-        reason: !rolePermitted ? 'ROLE' : !access.allowed ? 'ACCESS_NOT_GRANTED' : !connection ? 'NOT_CONNECTED' : null,
+        available: permitted && !!connection,
+        reason: !permitted ? 'NOT_PERMITTED' : !connection ? 'NOT_CONNECTED' : null,
         mode: connection?.mode ?? null, isMock: adapter?.isMock ?? false, status: connection?.status ?? 'CONFIGURATION_REQUIRED',
         capabilities: adapter?.capabilities() ?? null,
-        models: adapter && rolePermitted && access.allowed ? adapter.models().filter((m) => (enabled ? enabled.includes(m.key) : m.docsVerified) && (!access.allowedModels.length || access.allowedModels.includes(m.key))).map((m) => ({ ...m, estimatedCredits: adapter.estimateGenerationCredits(this.providers.context(connection!), m.key, 1) })) : [],
+        models: adapter && permitted ? adapter.models().filter((m) => (enabled ? enabled.includes(m.key) : m.docsVerified)).map((m) => ({ ...m, estimatedCredits: adapter.estimateGenerationCredits(this.providers.context(connection!), m.key, 1) })) : [],
         license: adapter?.licenseInfo() ?? null, restrictions: adapter?.restrictions() ?? [],
         pendingPolicies: pending.map((x) => ({ id: x.id, title: x.title, version: x.version, content: x.content })),
       };
@@ -88,7 +74,7 @@ export class ProvidersController {
   @Get('connections') @RequirePermissions('integrations.manage')
   async connections(@CurrentUser() user: AuthUser) {
     const rows = await this.prisma.providerConnection.findMany({
-      where: { organizationId: user.organizationId, ...(user.scope === 'ORGANIZATION' ? {} : { companyId: user.companyId }) },
+      where: { organizationId: user.organizationId },
       include: { provider: true }, orderBy: { createdAt: 'asc' },
     });
     return rows.map((r) => ({ ...this.providers.present(r), mockAllowed: loadEnv().ALLOW_MOCK_PROVIDERS }));
@@ -147,39 +133,6 @@ export class ProvidersController {
     return this.providers.reencryptCredentials(user, meta);
   }
 
-  // ── access grants ──
-
-  @Get(':key/access') @RequireAnyPermission('integrations.manage', 'employees.manage')
-  async grants(@CurrentUser() user: AuthUser, @Param('key') key: string) {
-    const provider = await this.prisma.provider.findUnique({ where: { key } });
-    if (!provider) throw new AppError(404, 'UNKNOWN_PROVIDER', 'Provider not found');
-    const [departments, users] = await Promise.all([
-      this.prisma.department.findMany({ where: { companyId: { in: user.companyIds } }, select: { id: true } }),
-      this.prisma.user.findMany({ where: { companyId: { in: user.companyIds } }, select: { id: true } }),
-    ]);
-    return this.prisma.providerAccess.findMany({ where: { providerId: provider.id, OR: [{ companyId: { in: user.companyIds } }, { departmentId: { in: departments.map((d) => d.id) } }, { userId: { in: users.map((u) => u.id) } }] } });
-  }
-
-  @Put(':key/access') @RequireAnyPermission('integrations.manage', 'employees.manage')
-  @ApiOperation({ summary: 'Grant or deny a provider (and optionally restrict AI models) per company, department or employee' })
-  async setGrants(@CurrentUser() user: AuthUser, @Param('key') key: string, @Body() dto: GrantsDto, @ReqMeta() meta: RequestMeta) {
-    const provider = await this.prisma.provider.findUnique({ where: { key } });
-    if (!provider) throw new AppError(404, 'UNKNOWN_PROVIDER', 'Provider not found');
-    for (const g of dto.grants) {
-      const targets = [g.companyId, g.departmentId, g.userId].filter(Boolean);
-      if (targets.length !== 1) throw new AppError(400, 'VALIDATION_ERROR', 'Each grant must target exactly one of companyId, departmentId or userId');
-      if (g.companyId) this.scope.assertManageCompany(user, g.companyId);
-      if (g.departmentId) await this.scope.assertDepartment(user, g.departmentId);
-      if (g.userId) await this.scope.loadUser(user, g.userId);
-      const where = { providerId: provider.id, companyId: g.companyId ?? null, departmentId: g.departmentId ?? null, userId: g.userId ?? null };
-      const existing = await this.prisma.providerAccess.findFirst({ where });
-      if (existing) await this.prisma.providerAccess.update({ where: { id: existing.id }, data: { allowed: g.allowed, allowedModels: g.allowedModels ?? [] } });
-      else await this.prisma.providerAccess.create({ data: { ...where, allowed: g.allowed, allowedModels: g.allowedModels ?? [] } });
-    }
-    await this.audit.log({ action: 'provider_access.updated', actor: user, targetType: 'Provider', targetId: provider.id, changes: dto, meta });
-    return this.grants(user, key);
-  }
-
   // ── usage policies & acknowledgements ──
 
   @Get('policies') @RequireAnyPermission('integrations.manage', 'licenses.manage', 'audit.view')
@@ -191,7 +144,6 @@ export class ProvidersController {
   @Post('policies') @RequireAnyPermission('integrations.manage', 'licenses.manage')
   @ApiOperation({ summary: 'Publish a new version of a provider usage policy; employees must re-acknowledge before further use' })
   async publishPolicy(@CurrentUser() user: AuthUser, @Body() dto: PolicyDto, @ReqMeta() meta: RequestMeta) {
-    if (user.scope !== 'ORGANIZATION') throw new AppError(403, 'FORBIDDEN', 'Organization-level scope required');
     const provider = await this.prisma.provider.findUnique({ where: { key: dto.providerKey } });
     if (!provider) throw new AppError(404, 'UNKNOWN_PROVIDER', 'Provider not found');
     const latest = await this.prisma.providerPolicy.findFirst({ where: { providerId: provider.id }, orderBy: { version: 'desc' } });

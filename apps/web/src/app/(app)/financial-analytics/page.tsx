@@ -7,28 +7,25 @@ import { errorMessage } from '@/lib/api';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader, StatCard } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Alert, EmptyState, ErrorState, ProgressBar, Skeleton } from '@/components/ui/feedback';
+import { Alert, EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { BarChartCard } from '@/components/ui/charts';
-import { useCompanies, usePublicSettings } from '@/components/layout/company-context';
+import { usePublicSettings } from '@/components/shared';
 import { ReportNotes, useReport } from '@/components/report-view';
-import { convertCurrency, formatCurrency, formatNumber, formatPercent } from '@/lib/format';
+import { convertCurrency, formatCurrency, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 const DISPLAY = ['AED', 'USD', 'EUR'];
 
 export default function FinancialAnalyticsPage() {
   const { t, locale } = useI18n();
-  const { companyId } = useCompanies();
   const settings = usePublicSettings();
   const base = settings.data?.currencies.base ?? 'AED';
   const rates = settings.data?.currencies.rates;
   const [currency, setCurrency] = useState('AED');
-  const params = { companyId: companyId ?? undefined };
-  const subs = useReport('subscription-cost', params);
-  const annual = useReport('annual-expenditure', params);
-  const budget = useReport('monthly-budget', params);
-  const unused = useReport('unused-subscriptions', params);
-  const error = subs.error ?? annual.error ?? budget.error ?? unused.error;
+  const subs = useReport('subscription-cost');
+  const annual = useReport('annual-expenditure');
+  const unused = useReport('unused-subscriptions');
+  const error = subs.error ?? annual.error ?? unused.error;
 
   /** Report amounts are expressed in the organisation's base currency; convert for display only. */
   const conv = (v: unknown, from = base) => (typeof v === 'number' ? convertCurrency(v, from, currency, rates) : null);
@@ -38,7 +35,7 @@ export default function FinancialAnalyticsPage() {
   const a = annual.data?.summary;
   const annualRows = (annual.data?.rows ?? []).map((r) => ({ month: r.month, subscriptions: conv(r.subscriptions) ?? 0, usage: conv(r.usage) ?? 0 }));
   const subRows = (subs.data?.rows ?? []).map((r) => ({ name: r.name, monthly: conv(r.monthlyCostBase) ?? 0 }));
-  const notes = [...new Set([...(subs.data?.notes ?? []), ...(annual.data?.notes ?? []), ...(budget.data?.notes ?? [])])];
+  const notes = [...new Set([...(subs.data?.notes ?? []), ...(annual.data?.notes ?? [])])];
 
   return (
     <>
@@ -49,7 +46,7 @@ export default function FinancialAnalyticsPage() {
           ))}
         </div>
       } />
-      {error ? <Card><ErrorState title={t('common.loadFailed')} message={errorMessage(error)} onRetry={() => { void subs.refetch(); void annual.refetch(); void budget.refetch(); void unused.refetch(); }} retryLabel={t('common.retry')} /></Card> : (
+      {error ? <Card><ErrorState title={t('common.loadFailed')} message={errorMessage(error)} onRetry={() => { void subs.refetch(); void annual.refetch(); void unused.refetch(); }} retryLabel={t('common.retry')} /></Card> : (
         <>
           <div className="mb-4 space-y-2">
             <Alert tone="info">{currency === base ? t('analytics.baseCurrencyNote', { currency: base }) : t('analytics.convertedNote', { base, currency, rate: rates?.[currency] && rates?.[base] ? formatNumber(rates[currency] / rates[base], locale, { maximumFractionDigits: 4 }) : '—' })}</Alert>
@@ -65,25 +62,6 @@ export default function FinancialAnalyticsPage() {
           <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card className="min-w-0"><CardHeader title={t('analytics.annualExpenditure')} description={t('analytics.annualExpenditureHint', { currency })} /><CardBody>{!annual.data ? <Skeleton className="h-64 w-full" /> : <BarChartCard data={annualRows} x="month" stacked series={[{ key: 'subscriptions', label: t('nav.subscriptions') }, { key: 'usage', label: t('analytics.estimatedUsage') }]} label={t('analytics.annualExpenditure')} unit={currency} />}</CardBody></Card>
             <Card className="min-w-0"><CardHeader title={t('analytics.costBySubscription')} description={t('analytics.monthlyIn', { currency })} /><CardBody>{!subs.data ? <Skeleton className="h-64 w-full" /> : <BarChartCard data={subRows} x="name" series={[{ key: 'monthly', label: t('subscriptions.monthlyCost') }]} label={t('analytics.costBySubscription')} unit={currency} />}</CardBody></Card>
-            <Card className="min-w-0">
-              <CardHeader title={t('dashboard.budgetUtilisation')} description={t('dashboard.budgetHint')} />
-              <CardBody>
-                {!budget.data ? <Skeleton className="h-40 w-full" /> : budget.data.rows.length === 0 ? <EmptyState title={t('dashboard.noBudgets')} description={t('dashboard.noBudgetsHint')} className="py-8" /> : (
-                  <ul className="space-y-4">
-                    {budget.data.rows.map((r, i) => {
-                      const cur = typeof r.currency === 'string' ? r.currency : base;
-                      const pct = typeof r.utilisation === 'number' ? r.utilisation : 0;
-                      return (
-                        <li key={i}>
-                          <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-medium text-fg">{String(r.name)} <span className="font-normal text-muted">· {String(r.period)}</span></span><span className="tabular text-fg">{money(r.spent, cur)} / {money(r.budget, cur)} · {formatPercent(pct, locale)}</span></div>
-                          <ProgressBar className="mt-1.5" value={pct} label={String(r.name)} tone={pct >= 100 ? 'danger' : pct >= 80 ? 'warning' : 'accent'} />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </CardBody>
-            </Card>
             <Card className="min-w-0">
               <CardHeader title={t('analytics.unusedSubscriptions')} description={t('analytics.unusedHint')} />
               {!unused.data ? <CardBody><Skeleton className="h-40 w-full" /></CardBody> : unused.data.rows.length === 0 ? <EmptyState title={t('analytics.noUnused')} className="py-8" /> : (

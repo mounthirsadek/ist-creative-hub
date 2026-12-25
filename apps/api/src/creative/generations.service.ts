@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ApprovalRequest, GenerationJob, GenerationType, Prisma } from '@prisma/client';
 import { ApprovalOutcome, ApprovalsService } from '../approvals/approvals.service';
+import { visibleAssets } from '../assets/visibility';
 import { AuditService } from '../common/audit.service';
 import { AuthUser } from '../common/auth-user';
 import { CryptoService } from '../common/crypto.service';
@@ -10,7 +11,7 @@ import { AppError } from '../common/http';
 import { PrismaService } from '../common/prisma.service';
 import { ScopeService } from '../common/scope.service';
 import { loadEnv } from '../config/env';
-import { BudgetsService, USAGE_FOR_GENERATION } from '../credits/budgets.service';
+import { USAGE_FOR_GENERATION } from '../credits/limits.service';
 import { CreditsService } from '../credits/credits.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ProviderError, TaskResult } from '../providers/provider.types';
@@ -24,7 +25,6 @@ export interface CreateGenerationInput {
   type: GenerationType;
   model: string;
   prompt?: string;
-  projectId?: string | null;
   aspectRatio?: string;
   resolution?: string;
   numOutputs?: number;
@@ -64,7 +64,6 @@ export class GenerationsService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly providers: ProvidersService,
     private readonly credits: CreditsService,
-    private readonly budgets: BudgetsService,
     private readonly approvals: ApprovalsService,
     private readonly queue: QueueService,
     private readonly storage: StorageService,
@@ -87,7 +86,7 @@ export class GenerationsService implements OnModuleInit {
     const replay = await this.prisma.generationJob.findUnique({ where: { userId_idempotencyKey: { userId: user.id, idempotencyKey } } });
     if (replay) return { job: replay, replayed: true };
 
-    if (!user.permissions.has(PERMISSION_FOR[input.type])) throw new AppError(403, 'FORBIDDEN', 'Your role does not allow this type of AI job');
+    if (!user.permissions.has(PERMISSION_FOR[input.type])) throw new AppError(403, 'FORBIDDEN', 'Your account does not include this type of AI job');
     const r = await this.providers.resolve(user, input.providerKey);
     const model = r.models.find((m) => m.key === input.model && m.type === input.type);
     if (!model) throw new AppError(403, 'MODEL_NOT_ALLOWED', 'This model is not enabled for you or does not support the requested operation');
@@ -99,26 +98,17 @@ export class GenerationsService implements OnModuleInit {
     const needsPrompt = ['TEXT_TO_IMAGE', 'TEXT_TO_VIDEO', 'IMAGE_TO_IMAGE', 'EDIT', 'PROMPT_ENHANCE'].includes(input.type);
     if (needsPrompt && !input.prompt?.trim()) throw new AppError(400, 'VALIDATION_ERROR', 'A prompt is required');
 
-    // Reference images must be assets the caller can see inside their own company.
+    // Reference images must be assets the caller can see.
     const referenceAssetIds = [...new Set(input.referenceAssetIds ?? [])];
     if (model.requiresReferenceImage && !referenceAssetIds.length) throw new AppError(400, 'VALIDATION_ERROR', 'Upload a reference image for this tool');
     if (referenceAssetIds.length) {
-      const assets = await this.prisma.asset.findMany({ where: { id: { in: referenceAssetIds }, companyId: user.companyId, deletedAt: null, mimeType: { startsWith: 'image/' }, scanStatus: { in: ['CLEAN', 'SKIPPED'] } } });
+      const assets = await this.prisma.asset.findMany({ where: { id: { in: referenceAssetIds }, ...visibleAssets(user), mimeType: { startsWith: 'image/' }, scanStatus: { in: ['CLEAN', 'SKIPPED'] } } });
       if (assets.length !== referenceAssetIds.length) throw new AppError(400, 'VALIDATION_ERROR', 'One or more reference images were not found');
       if (assets.some((a) => a.kind === 'THIRD_PARTY_SOURCE')) throw new AppError(400, 'VALIDATION_ERROR', 'Third-party source assets cannot be used as AI reference images');
     }
 
-    const requireProject = (await this.settings.get(user.organizationId, 'credits.requireProjectForGenerations')).enabled;
-    if (!input.projectId && requireProject && input.type !== 'PROMPT_ENHANCE') throw new AppError(400, 'PROJECT_REQUIRED', 'Select the project this generation is for');
-    if (input.projectId) {
-      const project = await this.scope.assertProject(user, input.projectId);
-      if (project.companyId !== user.companyId) throw new AppError(400, 'VALIDATION_ERROR', 'The project belongs to another company');
-      if (['COMPLETED', 'ARCHIVED'].includes(project.status)) throw new AppError(409, 'PROJECT_CLOSED', 'This project is closed');
-    }
-
     const estimatedCredits = r.adapter.estimateGenerationCredits(r.ctx, model.key, numOutputs);
-    const ctx = { organizationId: user.organizationId, companyId: user.companyId, departmentId: user.departmentId, userId: user.id, projectId: input.projectId ?? null, providerKey: input.providerKey };
-    await this.budgets.assertWithinLimits(ctx, { credits: estimatedCredits, downloads: 0 });
+    const ctx = { organizationId: user.organizationId, companyId: user.companyId, userId: user.id, providerKey: input.providerKey };
     const monthlyCredits = (await this.prisma.usageRecord.aggregate({ where: { userId: user.id, success: true, occurredAt: { gte: CreditsService.startOfMonth() } }, _sum: { credits: true } }))._sum.credits ?? 0;
     const approvalCtx = { ...ctx, resourceType: input.type, creditCost: estimatedCredits, monthlyCredits };
     const evaluation = await this.approvals.evaluate('GENERATION', approvalCtx);
@@ -127,7 +117,7 @@ export class GenerationsService implements OnModuleInit {
     try {
       job = await this.prisma.generationJob.create({
         data: {
-          userId: user.id, companyId: user.companyId, departmentId: user.departmentId, projectId: input.projectId ?? null, providerKey: input.providerKey, connectionId: r.connection.id,
+          userId: user.id, companyId: user.companyId, providerKey: input.providerKey, connectionId: r.connection.id,
           type: input.type, model: model.key, prompt: input.prompt?.trim(), params: (input.params ?? {}) as Prisma.InputJsonValue, referenceAssetIds, aspectRatio: input.aspectRatio, resolution: input.resolution,
           numOutputs, estimatedCredits, status: evaluation.required ? 'PENDING_APPROVAL' : 'QUEUED', isMock: r.adapter.isMock, idempotencyKey,
         },
@@ -143,7 +133,7 @@ export class GenerationsService implements OnModuleInit {
       await this.prisma.generationJob.delete({ where: { id: job.id } });
       throw err;
     }
-    await this.audit.log({ action: 'generation.created', actor: user, targetType: 'GenerationJob', targetId: job.id, changes: { provider: input.providerKey, type: input.type, model: model.key, numOutputs, estimatedCredits, projectId: input.projectId, needsApproval: evaluation.required, isMock: r.adapter.isMock }, meta });
+    await this.audit.log({ action: 'generation.created', actor: user, targetType: 'GenerationJob', targetId: job.id, changes: { provider: input.providerKey, type: input.type, model: model.key, numOutputs, estimatedCredits, needsApproval: evaluation.required, isMock: r.adapter.isMock }, meta });
 
     if (evaluation.required) {
       const approval = await this.approvals.create({ type: 'GENERATION', ctx: approvalCtx, rule: evaluation.rule, subjectType: 'GenerationJob', subjectId: job.id, title: `${user.fullName} requests ${model.name} (${estimatedCredits} credits)`, summary: input.prompt?.slice(0, 300), payload: { model: model.key, type: input.type, numOutputs } });
@@ -179,7 +169,7 @@ export class GenerationsService implements OnModuleInit {
     let result: TaskResult;
     try {
       const r = await this.providers.resolve(principal, job.providerKey);
-      const assets = await this.prisma.asset.findMany({ where: { id: { in: job.referenceAssetIds }, companyId: job.companyId, deletedAt: null } });
+      const assets = await this.prisma.asset.findMany({ where: { id: { in: job.referenceAssetIds }, deletedAt: null } });
       const referenceImages = await Promise.all(job.referenceAssetIds.map(async (id) => {
         const asset = assets.find((a) => a.id === id);
         if (!asset) throw new AppError(400, 'VALIDATION_ERROR', 'A reference image is no longer available');
@@ -216,7 +206,7 @@ export class GenerationsService implements OnModuleInit {
     const principal = await this.principals.load(job.userId);
     let result: TaskResult;
     try {
-      const { provider, connection } = await this.providers.findConnection((await this.prisma.company.findUniqueOrThrow({ where: { id: job.companyId } })).organizationId, job.companyId, job.providerKey);
+      const { provider, connection } = await this.providers.findConnection((await this.prisma.company.findUniqueOrThrow({ where: { id: job.companyId } })).organizationId, job.providerKey);
       if (!connection) throw new ProviderError('DISCONNECTED', `${provider.name} is not connected`);
       const adapter = this.providers.adapterFor(job.providerKey, connection.mode);
       result = await adapter.getTask!(this.providers.context(connection), job.type, job.model, job.providerTaskId);
@@ -266,7 +256,7 @@ export class GenerationsService implements OnModuleInit {
         const storageKey = `companies/${job.companyId}/ai/${job.id}/${index}.${ext}`;
         await this.storage.put(storageKey, body, mimeType);
         const asset = await this.prisma.asset.create({
-          data: { companyId: job.companyId, projectId: job.projectId, uploadedById: job.userId, kind: 'AI_OUTPUT', title: `${job.isMock ? '[MOCK] ' : ''}${(job.prompt ?? job.model).slice(0, 80)} #${index + 1}`, description: job.prompt, tags: ['ai', job.model, ...(job.isMock ? ['mock'] : [])], storageKey, fileName: `${job.id}-${index + 1}.${ext}`, mimeType, sizeBytes: body.length, checksum: this.crypto.sha256(body), scanStatus: 'SKIPPED', providerKey: job.providerKey },
+          data: { companyId: job.companyId, uploadedById: job.userId, kind: 'AI_OUTPUT', title: `${job.isMock ? '[MOCK] ' : ''}${(job.prompt ?? job.model).slice(0, 80)} #${index + 1}`, description: job.prompt, tags: ['ai', job.model, ...(job.isMock ? ['mock'] : [])], storageKey, fileName: `${job.id}-${index + 1}.${ext}`, mimeType, sizeBytes: body.length, checksum: this.crypto.sha256(body), scanStatus: 'SKIPPED', providerKey: job.providerKey },
         });
         await this.prisma.generationOutput.create({ data: { jobId: job.id, index: index++, assetId: asset.id, storageKey, mimeType, sizeBytes: body.length } });
       }
@@ -281,7 +271,7 @@ export class GenerationsService implements OnModuleInit {
     const cost = await this.settings.creditCost(company.organizationId, actual);
     await this.prisma.$transaction([
       this.prisma.generationJob.update({ where: { id: job.id }, data: { status: 'COMPLETED', progress: 100, actualCredits: actual } }),
-      this.prisma.usageRecord.create({ data: { organizationId: company.organizationId, companyId: job.companyId, departmentId: job.departmentId, userId: job.userId, projectId: job.projectId, providerKey: job.providerKey, type: USAGE_FOR_GENERATION[job.type], isMock: job.isMock, credits: actual, costAmount: new Prisma.Decimal(cost.amount), costCurrency: cost.currency, costIsEstimate: !confirmed, referenceType: 'GenerationJob', referenceId: job.id, metadata: { model: job.model, numOutputs: job.numOutputs, isMock: job.isMock } } }),
+      this.prisma.usageRecord.create({ data: { organizationId: company.organizationId, companyId: job.companyId, userId: job.userId, providerKey: job.providerKey, type: USAGE_FOR_GENERATION[job.type], isMock: job.isMock, credits: actual, costAmount: new Prisma.Decimal(cost.amount), costCurrency: cost.currency, costIsEstimate: !confirmed, referenceType: 'GenerationJob', referenceId: job.id, metadata: { model: job.model, numOutputs: job.numOutputs, isMock: job.isMock } } }),
     ]);
     await this.credits.settle(job.reservationGroupId, actual, { confirmed });
     await this.approvals.complete(job.approvalRequestId);
@@ -294,7 +284,7 @@ export class GenerationsService implements OnModuleInit {
     if (claimed.count !== 1) return;
     await this.credits.release(job.reservationGroupId, 'Generation failed — reservation released');
     const company = await this.prisma.company.findUnique({ where: { id: job.companyId }, select: { organizationId: true } });
-    if (company) await this.prisma.usageRecord.create({ data: { organizationId: company.organizationId, companyId: job.companyId, departmentId: job.departmentId, userId: job.userId, projectId: job.projectId, providerKey: job.providerKey, type: USAGE_FOR_GENERATION[job.type], isMock: job.isMock, credits: 0, success: false, referenceType: 'GenerationJob', referenceId: job.id, metadata: { model: job.model, error: error.slice(0, 300), needsReconciliation: providerMayHaveCharged && !job.isMock } } });
+    if (company) await this.prisma.usageRecord.create({ data: { organizationId: company.organizationId, companyId: job.companyId, userId: job.userId, providerKey: job.providerKey, type: USAGE_FOR_GENERATION[job.type], isMock: job.isMock, credits: 0, success: false, referenceType: 'GenerationJob', referenceId: job.id, metadata: { model: job.model, error: error.slice(0, 300), needsReconciliation: providerMayHaveCharged && !job.isMock } } });
     await this.notifications.notify([job.userId], { type: 'generation.failed', severity: 'error', title: 'AI generation failed', body: error.slice(0, 200), link: `/ai-workspace?job=${job.id}` });
   }
 
@@ -305,7 +295,7 @@ export class GenerationsService implements OnModuleInit {
     if (!job) throw new AppError(404, 'NOT_FOUND', 'Job not found');
     if (job.userId !== user.id) {
       if (!user.permissions.has('ai.view_all') && !user.permissions.has('approvals.decide')) throw new AppError(404, 'NOT_FOUND', 'Job not found');
-      this.scope.assertRow(user, job, { ownerOnlyBelowCompany: true });
+      this.scope.assertRow(user, job);
     }
     const outputs = await Promise.all(job.outputs.map(async (o) => ({ ...o, previewUrl: o.storageKey ? await this.storage.signedUrl(o.storageKey, { inline: true, contentType: o.mimeType ?? undefined, fileName: `output-${o.index + 1}` }) : null })));
     return { ...job, outputs };
@@ -329,7 +319,7 @@ export class GenerationsService implements OnModuleInit {
     const job = await this.prisma.generationJob.findUnique({ where: { id } });
     if (!job || job.userId !== user.id) throw new AppError(404, 'NOT_FOUND', 'Job not found');
     if (job.status !== 'FAILED') throw new AppError(409, 'INVALID_STATE', 'Only failed jobs can be retried');
-    return this.create(user, { providerKey: job.providerKey, type: job.type, model: job.model, prompt: job.prompt ?? undefined, projectId: job.projectId, aspectRatio: job.aspectRatio ?? undefined, resolution: job.resolution ?? undefined, numOutputs: job.numOutputs, referenceAssetIds: job.referenceAssetIds, params: job.params as Record<string, unknown> }, idempotencyKey, meta);
+    return this.create(user, { providerKey: job.providerKey, type: job.type, model: job.model, prompt: job.prompt ?? undefined, aspectRatio: job.aspectRatio ?? undefined, resolution: job.resolution ?? undefined, numOutputs: job.numOutputs, referenceAssetIds: job.referenceAssetIds, params: job.params as Record<string, unknown> }, idempotencyKey, meta);
   }
 
   /** Recovery sweep (scheduler): re-arms polling for jobs whose poll chain was lost, and fails jobs stuck before submission completed. */

@@ -18,32 +18,29 @@ import { RowMenu } from '@/components/ui/menu';
 import { AutoForm } from '@/components/ui/auto-form';
 import { Select } from '@/components/ui/input';
 import { Alert, ErrorState, SkeletonRows } from '@/components/ui/feedback';
-import { useCompanies } from '@/components/layout/company-context';
-import { DefList, ExternalLink, ProviderName, useAllProjects, useProviders } from '@/components/shared';
+import { DefList, ExternalLink, ProviderName, usePublicSettings, useProviders } from '@/components/shared';
 import { dateNullable, dateReq, httpsUrl, opt, optNullable, req } from '@/lib/zod';
 import { daysUntil, formatDate, toDateInput } from '@/lib/format';
 
 const schema = z.object({
-  companyId: req(), projectId: optNullable(), providerKey: req(60), licenseHolder: req(200), resourceId: req(200), resourceTitle: opt(300), licenseType: req(120), licenseDate: dateReq, expiresAt: dateNullable,
+  providerKey: req(60), licenseHolder: req(200), resourceId: req(200), resourceTitle: opt(300), licenseType: req(120), licenseDate: dateReq, expiresAt: dateNullable,
   usageRestrictions: opt(4000), sourceUrl: httpsUrl, certificateAssetId: optNullable(), notes: opt(2000),
 });
 
 export default function LicensesPage() {
   const { t, locale } = useI18n();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const settings = usePublicSettings();
   const manage = can('licenses.manage');
   const table = useTableState();
-  const { companies, companyId } = useCompanies();
   const providers = useProviders();
   const [providerKey, setProviderKey] = useState('');
-  const query = usePagedQuery<LicenseRecord>('/licenses', { ...table.params, companyId: companyId ?? undefined, providerKey: providerKey || undefined });
+  const query = usePagedQuery<LicenseRecord>('/licenses', { ...table.params, providerKey: providerKey || undefined });
   const invalidate = useInvalidate();
   const [openId, setOpenId] = useUrlParam('id');
   const [editing, setEditing] = useState<LicenseRecord | 'new' | null>(null);
   const current = editing && editing !== 'new' ? editing : null;
-  const formCompany = current?.companyId ?? companyId ?? companies[0]?.id;
-  const projects = useAllProjects(formCompany);
-  const certificates = useApiQuery<Paged<Asset>>(manage && editing ? '/assets' : null, { kind: 'LICENSE_CERTIFICATE', pageSize: 100, companyId: formCompany });
+  const certificates = useApiQuery<Paged<Asset>>(manage && editing ? '/assets' : null, { kind: 'LICENSE_CERTIFICATE', pageSize: 100 });
   const expiry = (l: LicenseRecord) => {
     const d = daysUntil(l.expiresAt);
     if (d === null) return <Badge>{t('licenses.perpetual')}</Badge>;
@@ -55,7 +52,6 @@ export default function LicensesPage() {
     { key: 'provider', header: t('common.provider'), cell: (l) => <ProviderName providerKey={l.providerKey} isMock={false} /> },
     { key: 'type', header: t('licenses.licenseType'), cell: (l) => l.licenseType },
     { key: 'holder', header: t('licenses.holder'), cell: (l) => l.licenseHolder, hideOnMobile: true },
-    { key: 'project', header: t('common.project'), cell: (l) => l.project?.name ?? '—' },
     { key: 'date', header: t('licenses.licenseDate'), sortField: 'licenseDate', cell: (l) => formatDate(l.licenseDate, locale) },
     { key: 'expires', header: t('subscriptions.expires'), cell: expiry },
   ];
@@ -86,7 +82,7 @@ export default function LicensesPage() {
             key={current?.id ?? 'new'}
             schema={schema}
             defaultValues={{
-              companyId: formCompany ?? '', projectId: current?.projectId ?? '', providerKey: current?.providerKey ?? providers.data?.[0]?.key ?? '', licenseHolder: current?.licenseHolder ?? '', resourceId: current?.resourceId ?? '', resourceTitle: current?.resourceTitle ?? '',
+              providerKey: current?.providerKey ?? providers.data?.[0]?.key ?? '', licenseHolder: current?.licenseHolder ?? (settings.data?.branding.licenseHolder || user?.company.name || ''), resourceId: current?.resourceId ?? '', resourceTitle: current?.resourceTitle ?? '',
               licenseType: current?.licenseType ?? '', licenseDate: toDateInput(current?.licenseDate ?? new Date()), expiresAt: toDateInput(current?.expiresAt), usageRestrictions: current?.usageRestrictions ?? '', sourceUrl: current?.sourceUrl ?? '', certificateAssetId: current?.certificateAssetId ?? '', notes: current?.notes ?? '',
             }}
             fields={[
@@ -94,8 +90,6 @@ export default function LicensesPage() {
               { name: 'resourceId', label: t('licenses.resourceId'), required: true },
               { name: 'providerKey', label: t('common.provider'), required: true, type: 'select', options: (providers.data ?? []).map((p) => ({ value: p.key, label: p.name })) },
               { name: 'licenseType', label: t('licenses.licenseType'), required: true, placeholder: 'Commercial' },
-              { name: 'companyId', label: t('common.company'), required: true, type: 'select', options: companies.map((c) => ({ value: c.id, label: c.name })), disabled: !!current || companies.length <= 1 },
-              { name: 'projectId', label: t('common.project'), type: 'select', options: projects.options, emptyOption: t('common.noProject') },
               { name: 'licenseHolder', label: t('licenses.holder'), required: true, hint: t('licenses.holderHint') },
               { name: 'sourceUrl', label: t('licenses.sourceUrl'), required: true, type: 'url', placeholder: 'https://' },
               { name: 'licenseDate', label: t('licenses.licenseDate'), required: true, type: 'date' },
@@ -106,7 +100,7 @@ export default function LicensesPage() {
             ]}
             onCancel={() => setEditing(null)}
             onSubmit={async (v) => {
-              const body = { ...v, companyId: v.companyId || formCompany, usageRestrictions: v.usageRestrictions ?? '', notes: v.notes ?? '' };
+              const body = { ...v, usageRestrictions: v.usageRestrictions ?? '', notes: v.notes ?? '' };
               if (current) await api.patch(`/licenses/${current.id}`, body);
               else await api.post('/licenses', body);
               invalidate('/licenses');
@@ -132,8 +126,6 @@ function LicenseDrawer({ id, onClose }: { id: string | null; onClose: () => void
             { label: t('licenses.licenseType'), value: l.licenseType },
             { label: t('licenses.holder'), value: l.licenseHolder },
             { label: t('licenses.resourceId'), value: l.resourceId },
-            { label: t('common.company'), value: l.companyName ?? '—' },
-            { label: t('common.project'), value: l.project ? `${l.project.name} · ${l.project.code}` : '—' },
             { label: t('licenses.licenseDate'), value: formatDate(l.licenseDate, locale) },
             { label: t('subscriptions.expires'), value: l.expiresAt ? formatDate(l.expiresAt, locale) : t('licenses.perpetual') },
             { label: t('licenses.registeredBy'), value: l.registeredByName ?? '—' },

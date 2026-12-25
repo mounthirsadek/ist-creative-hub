@@ -34,7 +34,6 @@ export function AuthFrame({ children }: { children: ReactNode }) {
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-white/60">IST Group · IST Markets · IST Real Estate · IST Securities</p>
       </aside>
       <div className="flex min-w-0 flex-col">
         <header className="flex items-center justify-between px-5 py-4 sm:px-8">

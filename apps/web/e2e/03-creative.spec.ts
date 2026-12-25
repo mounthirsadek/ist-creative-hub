@@ -51,9 +51,6 @@ test('mock Freepik: search, open a result and download it', async () => {
   await expect(drawer).toBeVisible();
   // Costs are estimates and must be labelled as such.
   await expect(drawer.getByTestId('estimated-credits')).toContainText(/estimated/i);
-  const project = drawer.getByTestId('download-project');
-  const projectValue = await project.locator('option').nth(1).getAttribute('value');
-  if (projectValue) await project.selectOption(projectValue);
 
   await drawer.getByTestId('download-submit').click();
   await acceptPolicyIfShown(page);
@@ -85,10 +82,6 @@ test('mock AI generation runs to completion', async () => {
   await expect(form.getByTestId('ai-model')).not.toHaveValue('');
   const prompt = `E2E ${runId}: abstract teal brand backdrop`;
   await form.getByTestId('ai-prompt').fill(prompt);
-  const project = form.getByTestId('ai-project');
-  const projectValue = await project.locator('option').nth(1).getAttribute('value');
-  expect(projectValue, 'designer has at least one project').toBeTruthy();
-  await project.selectOption(projectValue as string);
   await expect(form.getByTestId('ai-estimate')).toContainText(/estimated/i);
   await expect(page.getByTestId('mock-badge').first()).toBeVisible();
 
@@ -106,7 +99,7 @@ test('mock AI generation runs to completion', async () => {
   await page.screenshot({ path: shot('ai-workspace.png') });
 });
 
-test('manual Envato request goes to approval, and the department manager approves it', async ({ browser }) => {
+test('manual Envato request goes to approval, and the manager approves it', async ({ browser }) => {
   await openNav(page, 'resources');
   await settle(page);
   await clearPendingPolicies();
@@ -118,9 +111,6 @@ test('manual Envato request goes to approval, and the department manager approve
   const dialog = page.getByTestId('manual-request-dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByTestId('manual-url').fill(envatoUrl);
-  const project = dialog.getByTestId('manual-project');
-  const projectValue = await project.locator('option').nth(1).getAttribute('value');
-  if (projectValue) await project.selectOption(projectValue);
   await dialog.locator('textarea').first().fill(`E2E ${runId}: brochure artwork for the Q1 campaign`);
   await dialog.getByTestId('manual-submit').click();
   await acceptPolicyIfShown(page);
@@ -134,7 +124,7 @@ test('manual Envato request goes to approval, and the department manager approve
   await page.getByTestId('tab-mine').click();
   await expect(page.getByTestId('approvals-mine').getByTestId('table-row').first()).toBeVisible();
 
-  // The department manager decides.
+  // The manager decides.
   const manager = await newSession(browser, 'manager');
   try {
     const m = manager.page;

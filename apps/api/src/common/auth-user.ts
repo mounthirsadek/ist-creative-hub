@@ -1,17 +1,16 @@
-import { RoleScope } from '@prisma/client';
-
 /** Authenticated principal attached to every request after the JWT guard runs. */
 export interface AuthUser {
   id: string;
   organizationId: string;
+  /** Internal record that business rows are filed under. Every account of an organization shares the same one. */
   companyId: string;
-  departmentId: string | null;
   email: string;
   fullName: string;
-  roleKeys: string[];
+  /** Full access. Administrators hold every permission. */
+  isAdmin: boolean;
   permissions: Set<string>;
-  /** Widest data scope granted by any of the user's roles. */
-  scope: RoleScope;
-  /** Companies the user may see: all companies of the organization for ORGANIZATION scope, else own company. */
+  /** Whether list endpoints may show other people's records (ORGANIZATION) or only the caller's own (SELF). */
+  scope: 'ORGANIZATION' | 'SELF';
+  /** All record owners of the organization, so rows created before accounts were merged stay visible. */
   companyIds: string[];
 }

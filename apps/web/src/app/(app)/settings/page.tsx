@@ -55,10 +55,7 @@ function Profile() {
         <DefList items={[
           { label: t('auth.email'), value: user.email },
           { label: t('employees.employeeId'), value: user.employeeId },
-          { label: t('common.company'), value: user.company?.name ?? '—' },
-          { label: t('common.department'), value: user.department?.name ?? '—' },
-          { label: t('employees.roles'), value: <span className="flex flex-wrap gap-1.5">{user.roles.map((r) => <Badge key={r} tone="accent">{t(`roles.names.${r}`, undefined, r)}</Badge>)}</span> },
-          { label: t('roles.scope'), value: t(`scope.${user.scope}`) },
+          { label: t('employees.accountType'), value: user.isAdmin ? t('employees.administrator') : t('employees.employee') },
           { label: t('employees.lastLogin'), value: formatDateTime(user.lastLoginAt, locale) },
         ]} />
         <p className="mt-4 text-xs leading-5 text-muted">{t('settings.profileManaged')}</p>
@@ -139,21 +136,19 @@ function Appearance() {
 interface OrgSettings {
   currencies: { base: string; rates: Record<string, number> };
   'credits.unitCost': { amount: number; currency: string };
-  'credits.requireProjectForDownloads': { enabled: boolean };
-  'credits.requireProjectForGenerations': { enabled: boolean };
   'downloads.duplicateWindowHours': { hours: number };
   'notifications.channels': { slackWebhookUrl: string; teamsWebhookUrl: string; events: string[] };
   'subscriptions.reminderDays': { days: number[] };
   retention: { auditLogDays: number; usageRecordDays: number; notificationDays: number; generationOutputDays: number };
-  branding: { productName: string; supportEmail: string };
+  branding: { productName: string; supportEmail: string; licenseHolder: string };
 }
 
 const days = num({ min: 1, max: 36500, int: true });
 const webhook = z.string().trim().max(500, 'validation.tooLong').regex(/^(https:\/\/\S+)?$/, 'validation.httpsUrl');
 const schemas = {
-  branding: z.object({ productName: req(80), supportEmail: z.string().trim().regex(/^([^\s@]+@[^\s@]+\.[^\s@]+)?$/, 'validation.email') }),
+  branding: z.object({ productName: req(80), supportEmail: z.string().trim().regex(/^([^\s@]+@[^\s@]+\.[^\s@]+)?$/, 'validation.email'), licenseHolder: z.string().trim().max(200, 'validation.tooLong') }),
   currencies: z.object({ base: currencyCode, AED: num({ min: 0.0001 }), USD: num({ min: 0.0001 }), EUR: num({ min: 0.0001 }), GBP: num({ min: 0.0001 }), SAR: num({ min: 0.0001 }) }),
-  usage: z.object({ amount: num({ min: 0 }), currency: currencyCode, requireDownloads: z.boolean(), requireGenerations: z.boolean(), hours: num({ min: 0, max: 8760, int: true }) }),
+  usage: z.object({ amount: num({ min: 0 }), currency: currencyCode, hours: num({ min: 0, max: 8760, int: true }) }),
   reminders: z.object({ days: z.string().trim().regex(/^\d{1,3}(\s*,\s*\d{1,3})*$/, 'validation.dayList') }),
   retention: z.object({ auditLogDays: days, usageRecordDays: days, notificationDays: days, generationOutputDays: days }),
   channels: z.object({ slackWebhookUrl: webhook, teamsWebhookUrl: webhook, clearSlack: z.boolean(), clearTeams: z.boolean(), events: opt(1000) }),
@@ -174,8 +169,8 @@ function Organization() {
     <div className="grid items-start gap-4 xl:grid-cols-2" data-testid="org-settings">
       <Card>
         <CardHeader title={t('settings.branding')} description={t('settings.brandingHint')} />
-        <CardBody><AutoForm key={`b${stamp}`} testId="settings-branding" schema={schemas.branding} defaultValues={{ productName: s.branding.productName, supportEmail: s.branding.supportEmail }}
-          fields={[{ name: 'productName', label: t('settings.productName'), required: true }, { name: 'supportEmail', label: t('settings.supportEmail'), type: 'email' }]}
+        <CardBody><AutoForm key={`b${stamp}`} testId="settings-branding" schema={schemas.branding} defaultValues={{ productName: s.branding.productName, supportEmail: s.branding.supportEmail, licenseHolder: s.branding.licenseHolder ?? '' }}
+          fields={[{ name: 'productName', label: t('settings.productName'), required: true }, { name: 'supportEmail', label: t('settings.supportEmail'), type: 'email' }, { name: 'licenseHolder', label: t('settings.licenseHolder'), hint: t('settings.licenseHolderHint'), span: 2 }]}
           onSubmit={async (v) => { await put('branding', v); saved(); }} /></CardBody>
       </Card>
       <Card>
@@ -188,18 +183,14 @@ function Organization() {
       <Card>
         <CardHeader title={t('settings.usageRules')} description={t('settings.usageRulesHint')} />
         <CardBody><AutoForm key={`u${stamp}`} schema={schemas.usage}
-          defaultValues={{ amount: String(s['credits.unitCost'].amount), currency: s['credits.unitCost'].currency, requireDownloads: s['credits.requireProjectForDownloads'].enabled, requireGenerations: s['credits.requireProjectForGenerations'].enabled, hours: String(s['downloads.duplicateWindowHours'].hours) }}
+          defaultValues={{ amount: String(s['credits.unitCost'].amount), currency: s['credits.unitCost'].currency, hours: String(s['downloads.duplicateWindowHours'].hours) }}
           fields={[
             { name: 'amount', label: t('settings.unitCost'), required: true, type: 'number', step: 'any', min: 0, hint: t('settings.unitCostHint') },
             { name: 'currency', label: t('common.currency'), required: true, type: 'select', options: ['USD', 'AED', 'EUR'].map((c) => ({ value: c, label: c })) },
-            { name: 'requireDownloads', label: t('settings.requireProjectDownloads'), type: 'switch', span: 2 },
-            { name: 'requireGenerations', label: t('settings.requireProjectGenerations'), type: 'switch', span: 2 },
             { name: 'hours', label: t('settings.duplicateWindow'), required: true, type: 'number', min: 0, hint: t('settings.duplicateWindowHint') },
           ]}
           onSubmit={async (v) => {
             await put('credits.unitCost', { amount: v.amount, currency: v.currency });
-            await put('credits.requireProjectForDownloads', { enabled: v.requireDownloads });
-            await put('credits.requireProjectForGenerations', { enabled: v.requireGenerations });
             await put('downloads.duplicateWindowHours', { hours: v.hours });
             saved();
           }} /></CardBody>

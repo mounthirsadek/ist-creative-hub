@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { api, errorMessage } from '@/lib/api';
 import { useApiMutation, useApiQuery, useInvalidate, usePagedQuery } from '@/lib/query';
 import { useTableState, useUrlParam } from '@/lib/hooks';
-import type { ApprovalRequest, ApprovalRule, Role } from '@/lib/types';
+import type { ApprovalRequest, ApprovalRule } from '@/lib/types';
 import { PageHeader } from '@/components/ui/page-header';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ import { AutoForm } from '@/components/ui/auto-form';
 import { Field, Select, Textarea } from '@/components/ui/input';
 import { Tabs, TabPanel } from '@/components/ui/tabs';
 import { Alert, EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback';
-import { DefList, ExternalLink, useProviders } from '@/components/shared';
+import { DefList, ExternalLink, useDirectory, useProviders } from '@/components/shared';
 import { optNullable, optNum, num, req } from '@/lib/zod';
 import { formatDateTime, formatRelative, humanize } from '@/lib/format';
 
@@ -29,7 +29,7 @@ const TYPES = ['DOWNLOAD', 'GENERATION', 'CREDIT_ALLOCATION', 'SUBSCRIPTION_PURC
 const STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED', 'COMPLETED'];
 const ruleSchema = z.object({
   name: req(120), type: req(), priority: num({ min: 0, int: true }), enabled: z.boolean(), providerKey: optNullable(), resourceType: optNullable(), minCreditCost: optNum({ min: 0, int: true }), minMonthlyCredits: optNum({ min: 0, int: true }),
-  autoApprove: z.boolean(), approverRoleKey: optNullable(), expiresAfterHours: num({ min: 1, int: true }),
+  autoApprove: z.boolean(), approverUserId: optNullable(), expiresAfterHours: num({ min: 1, int: true }),
 });
 
 export default function ApprovalsPage() {
@@ -86,6 +86,7 @@ function RequestList({ view, onOpen }: { view: 'inbox' | 'mine'; onOpen: (id: st
 
 function ApprovalDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t, te, locale } = useI18n();
+  const directory = useDirectory();
   const { user } = useAuth();
   const uid = useId();
   const q = useApiQuery<ApprovalRequest>(id ? `/approvals/${id}` : null);
@@ -126,7 +127,7 @@ function ApprovalDrawer({ id, onClose }: { id: string | null; onClose: () => voi
           <DefList items={[
             { label: t('approvals.requester'), value: r.requesterName ?? '—' },
             { label: t('common.requested'), value: formatDateTime(r.createdAt, locale) },
-            { label: t('approvals.approver'), value: r.approverRoleKey ? t(`roles.names.${r.approverRoleKey}`, undefined, humanize(r.approverRoleKey)) : '—' },
+            { label: t('approvals.approver'), value: directory.data?.find((u) => u.id === r.approverUserId)?.fullName ?? t('approvals.anyApprover') },
             { label: t('approvals.expires'), value: formatDateTime(r.expiresAt, locale) },
             { label: t('approvals.decidedAt'), value: formatDateTime(r.decidedAt, locale), hidden: !r.decidedAt },
             ...payloadItems.map(([k, v]) => ({ label: t(`approvals.payload.${k}`, undefined, humanize(k)), value: typeof v === 'string' && /^https?:\/\//.test(v) ? <ExternalLink href={v}>{v.length > 48 ? `${v.slice(0, 48)}…` : v}</ExternalLink> : String(v) })),
@@ -160,7 +161,7 @@ function ApprovalDrawer({ id, onClose }: { id: string | null; onClose: () => voi
 function Rules() {
   const { t, te } = useI18n();
   const q = useApiQuery<ApprovalRule[]>('/approvals/rules');
-  const roles = useApiQuery<Role[]>('/roles');
+  const directory = useDirectory();
   const providers = useProviders();
   const invalidate = useInvalidate();
   const [editing, setEditing] = useState<ApprovalRule | 'new' | null>(null);
@@ -168,7 +169,7 @@ function Rules() {
   const remove = useApiMutation((id: string) => api.delete(`/approvals/rules/${id}`), { invalidate: ['/approvals/rules'], successMessage: t('approvals.ruleDeleted'), onSuccess: () => setDeleting(null) });
   const toggle = useApiMutation((r: ApprovalRule) => api.patch(`/approvals/rules/${r.id}`, { enabled: !r.enabled }), { invalidate: ['/approvals/rules'] });
   const current = editing && editing !== 'new' ? editing : null;
-  const roleLabel = (k: string | null) => (k ? t(`roles.names.${k}`, undefined, roles.data?.find((r) => r.key === k)?.name ?? humanize(k)) : '—');
+  const approverName = (id: string | null) => directory.data?.find((u) => u.id === id)?.fullName ?? t('approvals.anyApprover');
   if (q.error) return <Card><ErrorState title={t('common.loadFailed')} message={errorMessage(q.error)} onRetry={() => void q.refetch()} retryLabel={t('common.retry')} /></Card>;
   return (
     <div className="space-y-4">
@@ -186,7 +187,7 @@ function Rules() {
                     {r.resourceType ? <Badge>{r.resourceType}</Badge> : null}
                     {r.minCreditCost !== null ? <Badge>{t('approvals.minCost', { n: r.minCreditCost })}</Badge> : null}
                     {r.minMonthlyCredits !== null ? <Badge>{t('approvals.minMonthly', { n: r.minMonthlyCredits })}</Badge> : null}
-                    <Badge tone={r.autoApprove ? 'success' : 'accent'}>{r.autoApprove ? t('approvals.autoApprove') : t('approvals.approverIs', { role: roleLabel(r.approverRoleKey) })}</Badge>
+                    <Badge tone={r.autoApprove ? 'success' : 'accent'}>{r.autoApprove ? t('approvals.autoApprove') : t('approvals.approverIs', { name: approverName(r.approverUserId) })}</Badge>
                   </p>
                 </div>
                 <span className="text-xs text-muted">{t('approvals.priorityN', { n: r.priority })} · {t('approvals.expiresAfter', { n: r.expiresAfterHours })}</span>
@@ -208,7 +209,7 @@ function Rules() {
             schema={ruleSchema}
             defaultValues={{
               name: current?.name ?? '', type: current?.type ?? 'DOWNLOAD', priority: current?.priority.toString() ?? '100', enabled: current?.enabled ?? true, providerKey: current?.providerKey ?? '', resourceType: current?.resourceType ?? '',
-              minCreditCost: current?.minCreditCost?.toString() ?? '', minMonthlyCredits: current?.minMonthlyCredits?.toString() ?? '', autoApprove: current?.autoApprove ?? false, approverRoleKey: current?.approverRoleKey ?? 'department_manager', expiresAfterHours: current?.expiresAfterHours.toString() ?? '72',
+              minCreditCost: current?.minCreditCost?.toString() ?? '', minMonthlyCredits: current?.minMonthlyCredits?.toString() ?? '', autoApprove: current?.autoApprove ?? false, approverUserId: current?.approverUserId ?? '', expiresAfterHours: current?.expiresAfterHours.toString() ?? '72',
             }}
             fields={[
               { name: 'name', label: t('common.name'), required: true, span: 2 },
@@ -218,7 +219,7 @@ function Rules() {
               { name: 'resourceType', label: t('downloads.resourceType'), placeholder: 'video' },
               { name: 'minCreditCost', label: t('approvals.minCreditCost'), type: 'number', min: 0 },
               { name: 'minMonthlyCredits', label: t('approvals.minMonthlyCredits'), type: 'number', min: 0 },
-              { name: 'approverRoleKey', label: t('approvals.approverRole'), type: 'select', emptyOption: t('common.none'), options: (roles.data ?? []).map((r) => ({ value: r.key, label: roleLabel(r.key) })) },
+              { name: 'approverUserId', label: t('approvals.approver'), type: 'select', emptyOption: t('approvals.anyApprover'), options: directory.options, hint: t('approvals.approverHint') },
               { name: 'expiresAfterHours', label: t('approvals.expiresAfterHours'), required: true, type: 'number', min: 1 },
               { name: 'autoApprove', label: t('approvals.autoApprove'), type: 'switch', hint: t('approvals.autoApproveHint') },
               { name: 'enabled', label: t('approvals.enabled'), type: 'switch' },

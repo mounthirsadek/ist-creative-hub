@@ -20,8 +20,7 @@ import { Switch } from '@/components/ui/toggle';
 import { Tabs, TabPanel } from '@/components/ui/tabs';
 import { Alert, EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback';
 import { toast } from '@/components/ui/toast';
-import { useCompanies } from '@/components/layout/company-context';
-import { saveBlob, useDepartments, useProviders } from '@/components/shared';
+import { saveBlob, useProviders } from '@/components/shared';
 import { formatReportCell, ReportChart, ReportNotes, ReportTable, useReport } from '@/components/report-view';
 import { req } from '@/lib/zod';
 import { formatDateTime, humanize, toDateInput } from '@/lib/format';
@@ -51,22 +50,17 @@ function Explorer() {
   const { t, tl, locale } = useI18n();
   const { can } = useAuth();
   const catalogue = useApiQuery<ReportMeta[]>('/reports');
-  const { companies, companyId } = useCompanies();
   const providers = useProviders();
   const [key, setKey] = useState('employee-usage');
   const [from, setFrom] = useState(() => toDateInput(new Date(Date.now() - 30 * 86_400_000)));
   const [to, setTo] = useState(() => toDateInput(new Date()));
-  const [company, setCompany] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
   const [providerKey, setProviderKey] = useState('');
   const [dataMode, setDataMode] = useState('all');
   const [compare, setCompare] = useState(false);
-  const effectiveCompany = company || companyId || '';
-  const departments = useDepartments(effectiveCompany || undefined);
   const meta = catalogue.data?.find((r) => r.key === key);
   const allowed = !meta?.financial || can('reports.financial');
   const params = {
-    from: from ? new Date(`${from}T00:00:00.000Z`).toISOString() : undefined, to: to ? new Date(`${to}T23:59:59.999Z`).toISOString() : undefined, companyId: effectiveCompany || undefined, departmentId: departmentId || undefined,
+    from: from ? new Date(`${from}T00:00:00.000Z`).toISOString() : undefined, to: to ? new Date(`${to}T23:59:59.999Z`).toISOString() : undefined,
     providerKey: providerKey || undefined, dataMode: dataMode === 'all' ? undefined : dataMode, compare: compare ? 'true' : undefined,
   };
   const report = useReport(key, params, allowed && !!catalogue.data);
@@ -106,8 +100,6 @@ function Explorer() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Field id="rep-from" label={t('reports.from')}><Input id="rep-from" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></Field>
             <Field id="rep-to" label={t('reports.to')}><Input id="rep-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></Field>
-            {companies.length > 1 ? <Field id="rep-company" label={t('common.company')}><Select id="rep-company" value={effectiveCompany} onChange={(e) => { setCompany(e.target.value); setDepartmentId(''); }} placeholder={t('topbar.allCompanies')} options={companies.map((c) => ({ value: c.id, label: c.name }))} /></Field> : null}
-            <Field id="rep-dept" label={t('common.department')}><Select id="rep-dept" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} placeholder={t('common.all')} options={departments.options} /></Field>
             <Field id="rep-provider" label={t('common.provider')}><Select id="rep-provider" value={providerKey} onChange={(e) => setProviderKey(e.target.value)} placeholder={t('common.allProviders')} options={(providers.data ?? []).map((p) => ({ value: p.key, label: p.name }))} /></Field>
             <Field id="rep-mode" label={t('reports.dataMode')}><Select id="rep-mode" value={dataMode} onChange={(e) => setDataMode(e.target.value)} options={['all', 'real', 'mock'].map((m) => ({ value: m, label: t(`reports.dataModes.${m}`) }))} /></Field>
             <div className="flex items-end gap-2 pb-2"><Switch id="rep-compare" checked={compare} onCheckedChange={setCompare} /><label htmlFor="rep-compare" className="text-sm text-fg">{t('reports.compare')}</label></div>

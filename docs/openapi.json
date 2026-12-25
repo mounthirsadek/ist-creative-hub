@@ -530,85 +530,36 @@
     "/api/v1/credits/me": {
       "get": {
         "operationId": "CreditsController_me",
-        "parameters": [
-          {
-            "name": "projectId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "My allocation chain: balances, limits and usage (internal allocations, not provider balances)",
-        "tags": [
-          "Credits & budgets"
-        ]
-      }
-    },
-    "/api/v1/credits/accounts": {
-      "get": {
-        "operationId": "CreditsController_accounts",
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Credits & budgets"
-        ]
-      },
-      "put": {
-        "operationId": "CreditsController_configure",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AccountConfigDto"
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
               }
             }
           }
         },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
         "security": [
           {
             "bearer": []
           }
         ],
-        "summary": "Create or configure the credit account of an organization / company / department / employee / project",
+        "summary": "My credits (an internal allocation, not the provider balance)",
         "tags": [
-          "Credits & budgets"
+          "Credits"
         ]
       }
     },
-    "/api/v1/credits/accounts/{id}/transactions": {
+    "/api/v1/credits/users/{userId}/transactions": {
       "get": {
         "operationId": "CreditsController_transactions",
         "parameters": [
           {
-            "name": "id",
+            "name": "userId",
             "required": true,
             "in": "path",
             "schema": {
@@ -626,113 +577,9 @@
             "bearer": []
           }
         ],
+        "summary": "Credit history of a user account",
         "tags": [
-          "Credits & budgets"
-        ]
-      }
-    },
-    "/api/v1/credits/accounts/{id}/allocate": {
-      "post": {
-        "operationId": "CreditsController_allocate",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AllocateDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Credits & budgets"
-        ]
-      }
-    },
-    "/api/v1/credits/accounts/{id}/adjust": {
-      "post": {
-        "operationId": "CreditsController_adjust",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdjustDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Credits & budgets"
-        ]
-      }
-    },
-    "/api/v1/credits/transfer": {
-      "post": {
-        "operationId": "CreditsController_transfer",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TransferDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Credits & budgets"
+          "Credits"
         ]
       }
     },
@@ -760,83 +607,9 @@
             "bearer": []
           }
         ],
-        "summary": "Employee request for additional (temporary) credits — routed to Finance for approval",
+        "summary": "Ask for more credits — someone who manages credits decides",
         "tags": [
-          "Credits & budgets"
-        ]
-      }
-    },
-    "/api/v1/budgets": {
-      "get": {
-        "operationId": "CreditsController_budgetsList",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Credits & budgets"
-        ]
-      },
-      "put": {
-        "operationId": "CreditsController_upsertBudget",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BudgetDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Credits & budgets"
-        ]
-      }
-    },
-    "/api/v1/budgets/{id}": {
-      "delete": {
-        "operationId": "CreditsController_deleteBudget",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Credits & budgets"
+          "Credits"
         ]
       }
     },
@@ -1407,71 +1180,6 @@
         ]
       }
     },
-    "/api/v1/providers/{key}/access": {
-      "get": {
-        "operationId": "ProvidersController_grants",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Providers & integrations"
-        ]
-      },
-      "put": {
-        "operationId": "ProvidersController_setGrants",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GrantsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Grant or deny a provider (and optionally restrict AI models) per company, department or employee",
-        "tags": [
-          "Providers & integrations"
-        ]
-      }
-    },
     "/api/v1/providers/policies": {
       "get": {
         "operationId": "ProvidersController_policies",
@@ -1586,256 +1294,10 @@
         ]
       }
     },
-    "/api/v1/companies": {
-      "get": {
-        "operationId": "CompaniesController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Companies visible to the caller (their own, or every company for organization-scoped roles).",
-        "tags": [
-          "Companies"
-        ]
-      },
-      "post": {
-        "operationId": "CompaniesController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CompanyDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Companies"
-        ]
-      }
-    },
-    "/api/v1/companies/{id}": {
-      "patch": {
-        "operationId": "CompaniesController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CompanyDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Companies"
-        ]
-      },
-      "delete": {
-        "operationId": "CompaniesController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Companies"
-        ]
-      }
-    },
-    "/api/v1/departments": {
-      "get": {
-        "operationId": "DepartmentsController_list",
-        "parameters": [
-          {
-            "name": "companyId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Departments"
-        ]
-      },
-      "post": {
-        "operationId": "DepartmentsController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DepartmentDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Departments"
-        ]
-      }
-    },
-    "/api/v1/departments/{id}": {
-      "patch": {
-        "operationId": "DepartmentsController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DepartmentDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Departments"
-        ]
-      },
-      "delete": {
-        "operationId": "DepartmentsController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Departments"
-        ]
-      }
-    },
     "/api/v1/users": {
       "get": {
         "operationId": "UsersController_list",
         "parameters": [
-          {
-            "name": "companyId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "departmentId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "status",
             "required": false,
@@ -1848,14 +1310,6 @@
                 "SUSPENDED",
                 "DEACTIVATED"
               ]
-            }
-          },
-          {
-            "name": "role",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -1896,6 +1350,7 @@
             "bearer": []
           }
         ],
+        "summary": "Create a user account with its access and credits",
         "tags": [
           "Employees"
         ]
@@ -1907,14 +1362,6 @@
         "parameters": [
           {
             "name": "q",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "companyId",
             "required": false,
             "in": "query",
             "schema": {
@@ -1932,7 +1379,7 @@
             "bearer": []
           }
         ],
-        "summary": "Lightweight directory for pickers (project members, managers). Never exposes more than name / title.",
+        "summary": "Lightweight directory for pickers (seats, approvers). Never exposes more than name / title.",
         "tags": [
           "Employees"
         ]
@@ -2026,6 +1473,7 @@
             "bearer": []
           }
         ],
+        "summary": "Change an account, its access or its credits",
         "tags": [
           "Employees"
         ]
@@ -2123,353 +1571,6 @@
         ],
         "tags": [
           "Employees"
-        ]
-      }
-    },
-    "/api/v1/permissions": {
-      "get": {
-        "operationId": "RolesController_permissions",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Roles & permissions"
-        ]
-      }
-    },
-    "/api/v1/roles": {
-      "get": {
-        "operationId": "RolesController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Roles with their permission keys — together with /permissions this is the permission matrix.",
-        "tags": [
-          "Roles & permissions"
-        ]
-      },
-      "post": {
-        "operationId": "RolesController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoleDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Roles & permissions"
-        ]
-      }
-    },
-    "/api/v1/roles/{id}": {
-      "put": {
-        "operationId": "RolesController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RoleDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Roles & permissions"
-        ]
-      },
-      "delete": {
-        "operationId": "RolesController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Roles & permissions"
-        ]
-      }
-    },
-    "/api/v1/projects": {
-      "get": {
-        "operationId": "ProjectsController_list",
-        "parameters": [
-          {
-            "name": "companyId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "ACTIVE",
-                "PLANNING",
-                "ON_HOLD",
-                "COMPLETED",
-                "ARCHIVED"
-              ]
-            }
-          },
-          {
-            "name": "mine",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "true",
-                "false"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Projects"
-        ]
-      },
-      "post": {
-        "operationId": "ProjectsController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProjectDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Projects"
-        ]
-      }
-    },
-    "/api/v1/projects/{id}": {
-      "get": {
-        "operationId": "ProjectsController_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Projects"
-        ]
-      },
-      "patch": {
-        "operationId": "ProjectsController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProjectDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Projects"
-        ]
-      },
-      "delete": {
-        "operationId": "ProjectsController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Projects"
-        ]
-      }
-    },
-    "/api/v1/projects/{id}/members": {
-      "put": {
-        "operationId": "ProjectsController_members",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MembersDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "Projects"
         ]
       }
     },
@@ -2662,7 +1763,7 @@
             "bearer": []
           }
         ],
-        "summary": "Assign a licensed seat to an employee (capacity and legal-entity coverage enforced)",
+        "summary": "Assign a licensed seat to an employee (capacity enforced)",
         "tags": [
           "Subscriptions"
         ]
@@ -2796,16 +1897,7 @@
     "/api/v1/resources/favorites": {
       "get": {
         "operationId": "ResourcesController_favorites",
-        "parameters": [
-          {
-            "name": "projectId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "",
@@ -3900,27 +2992,7 @@
         "type": "object",
         "properties": {}
       },
-      "AccountConfigDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "AllocateDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "AdjustDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "TransferDto": {
-        "type": "object",
-        "properties": {}
-      },
       "CreditRequestDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "BudgetDto": {
         "type": "object",
         "properties": {}
       },
@@ -3948,75 +3020,9 @@
         "type": "object",
         "properties": {}
       },
-      "GrantsDto": {
-        "type": "object",
-        "properties": {}
-      },
       "PolicyDto": {
         "type": "object",
         "properties": {}
-      },
-      "CompanyDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 120
-          },
-          "slug": {
-            "type": "string",
-            "pattern": "^[a-z0-9-]{2,60}$"
-          },
-          "legalName": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "brandColor": {
-            "type": "string",
-            "pattern": "^#[0-9a-fA-F]{6}$"
-          },
-          "logoUrl": {
-            "type": "string",
-            "maxLength": 500,
-            "pattern": "^https:\\/\\/"
-          },
-          "defaultCurrency": {
-            "type": "string",
-            "pattern": "^[A-Z]{3}$"
-          },
-          "isActive": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "DepartmentDto": {
-        "type": "object",
-        "properties": {
-          "companyId": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 120
-          },
-          "code": {
-            "type": "string",
-            "maxLength": 30
-          },
-          "managerId": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "companyId",
-          "name"
-        ]
       },
       "ProfileDto": {
         "type": "object",
@@ -4041,11 +3047,6 @@
       "CreateUserDto": {
         "type": "object",
         "properties": {
-          "employeeId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 40
-          },
           "fullName": {
             "type": "string",
             "minLength": 2,
@@ -4056,31 +3057,75 @@
             "maxLength": 254,
             "format": "email"
           },
-          "companyId": {
-            "type": "string"
-          },
-          "departmentId": {
+          "password": {
             "type": "string",
-            "nullable": true
+            "description": "Optional initial password. When omitted a temporary password is generated and shown once."
+          },
+          "employeeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
           },
           "jobTitle": {
             "type": "string",
             "maxLength": 120
           },
-          "managerId": {
-            "type": "string",
-            "nullable": true
+          "isAdmin": {
+            "type": "boolean",
+            "description": "Full access to everything, including other administrators."
           },
-          "roleKeys": {
-            "maxItems": 10,
+          "permissions": {
             "type": "array",
+            "maxItems": 100,
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "subscriptions.view",
+                "subscriptions.manage",
+                "subscriptions.view_costs",
+                "providers.envato_elements.access",
+                "providers.freepik.access",
+                "providers.magnific.access",
+                "resources.search",
+                "downloads.execute",
+                "downloads.request",
+                "downloads.view_all",
+                "approvals.decide",
+                "approvals.manage_rules",
+                "ai.generate_image",
+                "ai.generate_video",
+                "ai.upscale",
+                "ai.view_all",
+                "credits.manage",
+                "credits.view",
+                "reports.view",
+                "reports.export",
+                "reports.financial",
+                "licenses.manage",
+                "licenses.view",
+                "assets.view",
+                "assets.manage",
+                "employees.view",
+                "employees.manage",
+                "integrations.manage",
+                "audit.view",
+                "settings.manage",
+                "system.health",
+                "dashboard.admin"
+              ]
             }
           },
-          "password": {
-            "type": "string",
-            "description": "Optional initial password. When omitted the employee signs in with SSO or receives an admin-issued temporary password."
+          "credits": {
+            "type": "number",
+            "description": "Credits the person can spend from now on (replaces the current available balance).",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "monthlyCredits": {
+            "type": "number",
+            "description": "Credits the person starts every month with; 0 switches the monthly renewal off.",
+            "minimum": 0,
+            "maximum": 100000000
           },
           "dailyDownloadLimit": {
             "type": "number",
@@ -4094,21 +3139,13 @@
           }
         },
         "required": [
-          "employeeId",
           "fullName",
-          "email",
-          "companyId",
-          "roleKeys"
+          "email"
         ]
       },
       "UpdateUserDto": {
         "type": "object",
         "properties": {
-          "employeeId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 40
-          },
           "fullName": {
             "type": "string",
             "minLength": 2,
@@ -4119,27 +3156,71 @@
             "maxLength": 254,
             "format": "email"
           },
-          "companyId": {
-            "type": "string"
-          },
-          "departmentId": {
+          "employeeId": {
             "type": "string",
-            "nullable": true
+            "minLength": 1,
+            "maxLength": 40
           },
           "jobTitle": {
             "type": "string",
             "maxLength": 120
           },
-          "managerId": {
-            "type": "string",
-            "nullable": true
+          "isAdmin": {
+            "type": "boolean",
+            "description": "Full access to everything, including other administrators."
           },
-          "roleKeys": {
-            "maxItems": 10,
+          "permissions": {
             "type": "array",
+            "maxItems": 100,
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "subscriptions.view",
+                "subscriptions.manage",
+                "subscriptions.view_costs",
+                "providers.envato_elements.access",
+                "providers.freepik.access",
+                "providers.magnific.access",
+                "resources.search",
+                "downloads.execute",
+                "downloads.request",
+                "downloads.view_all",
+                "approvals.decide",
+                "approvals.manage_rules",
+                "ai.generate_image",
+                "ai.generate_video",
+                "ai.upscale",
+                "ai.view_all",
+                "credits.manage",
+                "credits.view",
+                "reports.view",
+                "reports.export",
+                "reports.financial",
+                "licenses.manage",
+                "licenses.view",
+                "assets.view",
+                "assets.manage",
+                "employees.view",
+                "employees.manage",
+                "integrations.manage",
+                "audit.view",
+                "settings.manage",
+                "system.health",
+                "dashboard.admin"
+              ]
             }
+          },
+          "credits": {
+            "type": "number",
+            "description": "Credits the person can spend from now on (replaces the current available balance).",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "monthlyCredits": {
+            "type": "number",
+            "description": "Credits the person starts every month with; 0 switches the monthly renewal off.",
+            "minimum": 0,
+            "maximum": 100000000
           },
           "dailyDownloadLimit": {
             "type": "number",
@@ -4171,117 +3252,6 @@
         },
         "required": [
           "status"
-        ]
-      },
-      "RoleDto": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "pattern": "^[a-z0-9_]{2,50}$"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 80
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 300
-          },
-          "scope": {
-            "enum": [
-              "ORGANIZATION",
-              "COMPANY",
-              "DEPARTMENT",
-              "SELF"
-            ],
-            "type": "string"
-          },
-          "permissions": {
-            "maxItems": 200,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "name",
-          "scope",
-          "permissions"
-        ]
-      },
-      "ProjectDto": {
-        "type": "object",
-        "properties": {
-          "companyId": {
-            "type": "string"
-          },
-          "departmentId": {
-            "type": "string",
-            "nullable": true
-          },
-          "code": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9-_]{2,30}$"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 160
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 2000
-          },
-          "clientName": {
-            "type": "string",
-            "maxLength": 160
-          },
-          "status": {
-            "enum": [
-              "ACTIVE",
-              "PLANNING",
-              "ON_HOLD",
-              "COMPLETED",
-              "ARCHIVED"
-            ],
-            "type": "string"
-          },
-          "startDate": {
-            "type": "string"
-          },
-          "endDate": {
-            "type": "string"
-          },
-          "memberIds": {
-            "maxItems": 200,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "companyId",
-          "code",
-          "name"
-        ]
-      },
-      "MembersDto": {
-        "type": "object",
-        "properties": {
-          "userIds": {
-            "maxItems": 200,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "userIds"
         ]
       },
       "SubscriptionDto": {

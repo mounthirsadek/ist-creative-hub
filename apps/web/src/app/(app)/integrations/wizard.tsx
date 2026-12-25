@@ -10,11 +10,10 @@ import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge, MockBadge, StatusBadge } from '@/components/ui/badge';
 import { Alert, SkeletonRows } from '@/components/ui/feedback';
-import { Field, Input, Select, Textarea } from '@/components/ui/input';
+import { Field, Input, Textarea } from '@/components/ui/input';
 import { Checkbox, Switch } from '@/components/ui/toggle';
 import { CapabilityList } from '@/components/capabilities';
 import { DefList, ExternalLink } from '@/components/shared';
-import { useCompanies } from '@/components/layout/company-context';
 import { cn } from '@/lib/cn';
 
 const STEPS = ['provider', 'mode', 'credentials', 'verify', 'capabilities', 'entitlements', 'creditRules', 'limits', 'disclosure', 'enable'] as const;
@@ -27,7 +26,6 @@ type Mode = 'LIVE' | 'MOCK' | 'MANUAL';
 export function ConnectionWizard({ connectionId, onClose }: { connectionId: string | null; onClose: () => void }) {
   const { t, te } = useI18n();
   const uid = useId();
-  const { companies } = useCompanies();
   const options = useApiQuery<ConnectionOptions>('/providers/connections/options');
   const existing = useApiQuery<Connection[]>(connectionId ? '/providers/connections' : null);
   const loaded = connectionId ? existing.data?.find((c) => c.id === connectionId) : undefined;
@@ -42,7 +40,6 @@ export function ConnectionWizard({ connectionId, onClose }: { connectionId: stri
   const [mode, setMode] = useState<Mode | ''>('');
   const [name, setName] = useState('');
   const [accountType, setAccountType] = useState('');
-  const [companyId, setCompanyId] = useState('');
   // Step 3
   const [apiKey, setApiKey] = useState('');
   const [legacyHeader, setLegacyHeader] = useState(false);
@@ -95,7 +92,7 @@ export function ConnectionWizard({ connectionId, onClose }: { connectionId: stri
       case 2: {
         if (!effMode) throw new Error(t('integrations.chooseModeError'));
         if (name.trim().length < 2) throw new Error(t('integrations.nameError'));
-        const created = await api.post<Connection>('/providers/connections', { providerKey, name: name.trim(), mode: effMode, accountType: accountType.trim() || undefined, companyId: companyId || undefined });
+        const created = await api.post<Connection>('/providers/connections', { providerKey, name: name.trim(), mode: effMode, accountType: accountType.trim() || undefined });
         setConn(created);
         setStep(created.mode === 'LIVE' ? 3 : 4);
         return;
@@ -197,7 +194,6 @@ export function ConnectionWizard({ connectionId, onClose }: { connectionId: stri
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id={`${uid}-name`} label={t('integrations.connectionName')} required><Input id={`${uid}-name`} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} data-testid="wizard-name" /></Field>
             <Field id={`${uid}-acct`} label={t('integrations.accountType')} hint={t('integrations.accountTypeHint')}><Input id={`${uid}-acct`} value={accountType} maxLength={120} onChange={(e) => setAccountType(e.target.value)} /></Field>
-            <Field id={`${uid}-co`} label={t('integrations.scopeCompany')} hint={t('integrations.scopeCompanyHint')} className="sm:col-span-2"><Select id={`${uid}-co`} value={companyId} onChange={(e) => setCompanyId(e.target.value)} placeholder={t('topbar.allCompanies')} options={companies.map((c) => ({ value: c.id, label: c.name }))} /></Field>
           </div>
         </div>
       );

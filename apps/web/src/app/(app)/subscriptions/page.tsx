@@ -21,16 +21,15 @@ import { AutoForm } from '@/components/ui/auto-form';
 import { Select } from '@/components/ui/input';
 import { Tabs, TabPanel } from '@/components/ui/tabs';
 import { Alert, EmptyState, ErrorState, ProgressBar, SkeletonRows } from '@/components/ui/feedback';
-import { useCompanies } from '@/components/layout/company-context';
 import { DefList, useDirectory, useProviders } from '@/components/shared';
 import { currencyCode, dateNullable, dateReq, num, opt, optNum, req } from '@/lib/zod';
 import { formatCurrency, formatDate, formatNumber, toDateInput } from '@/lib/format';
 
 const schema = z.object({
-  providerKey: req(), companyId: req(), name: req(160).refine((v) => v.length >= 2, 'validation.tooShort'), type: req(80), accountOwner: req(160), billingPeriod: req(),
+  providerKey: req(), name: req(160).refine((v) => v.length >= 2, 'validation.tooShort'), type: req(80), accountOwner: req(160), billingPeriod: req(),
   purchasePrice: num({ min: 0 }), renewalPrice: optNum({ min: 0 }), currency: currencyCode, startDate: dateReq, expirationDate: dateReq, renewalDate: dateNullable, paymentStatus: req(),
   autoRenew: z.boolean(), seatsTotal: num({ min: 0, int: true }), apiAvailable: z.boolean(), creditsAvailable: optNum({ min: 0, int: true }), usageLimits: opt(1000), licensingRestrictions: opt(4000),
-  coveredCompanyIds: z.array(z.string()).max(50), multiEntityLicenseConfirmed: z.boolean(), notes: opt(4000),
+  notes: opt(4000),
 });
 const purchaseSchema = z.object({ providerKey: req(), planName: req(160).refine((v) => v.length >= 2, 'validation.tooShort'), seats: num({ min: 1, int: true }), estimatedPrice: optNum({ min: 0 }), currency: currencyCode, justification: req(2000).refine((v) => v.length >= 10, 'validation.tooShort') });
 
@@ -42,11 +41,10 @@ export default function SubscriptionsPage() {
   const manage = can('subscriptions.manage');
   const costs = can('subscriptions.view_costs');
   const table = useTableState();
-  const { companies, companyId } = useCompanies();
   const providers = useProviders();
   const [providerKey, setProviderKey] = useState('');
   const [tab, setTab] = useState('list');
-  const query = usePagedQuery<Subscription>('/subscriptions', { ...table.params, companyId: companyId ?? undefined, providerKey: providerKey || undefined });
+  const query = usePagedQuery<Subscription>('/subscriptions', { ...table.params, providerKey: providerKey || undefined });
   const invalidate = useInvalidate();
   const [openId, setOpenId] = useUrlParam('id');
   const [editing, setEditing] = useState<Subscription | 'new' | null>(null);
@@ -59,7 +57,6 @@ export default function SubscriptionsPage() {
   const columns: Column<Subscription>[] = [
     { key: 'name', header: t('common.name'), sortField: 'name', primary: true, cell: (s) => <span><span className="block font-medium">{s.name}</span><span className="block text-xs text-muted">{s.type}</span></span> },
     { key: 'provider', header: t('common.provider'), cell: (s) => s.provider.name },
-    { key: 'company', header: t('common.company'), cell: (s) => s.company.name, hideOnMobile: true },
     { key: 'seats', header: t('subscriptions.seats'), cell: (s) => <span className="tabular whitespace-nowrap">{s.seatsAssigned} / {s.seatsTotal}{s.mySeat ? <Badge tone="accent" className="ms-2">{t('subscriptions.mySeat')}</Badge> : null}</span> },
     ...(costs ? [{ key: 'price', header: t('subscriptions.price'), align: 'end' as const, cell: (s: Subscription) => (s.purchasePrice !== undefined ? <span className="whitespace-nowrap">{formatCurrency(s.purchasePrice, s.currency, locale)} <span className="text-xs text-muted">/ {te('billingPeriod', s.billingPeriod)}</span></span> : '—') },
       { key: 'payment', header: t('subscriptions.payment'), cell: (s: Subscription) => (s.paymentStatus ? <StatusBadge status={s.paymentStatus} label={te('paymentStatus', s.paymentStatus)} /> : '—'), hideOnMobile: true }] : []),
@@ -105,16 +102,15 @@ export default function SubscriptionsPage() {
             key={current?.id ?? 'new'}
             schema={schema}
             defaultValues={{
-              providerKey: current?.provider.key ?? providerOptions[0]?.value ?? '', companyId: current?.companyId ?? companyId ?? companies[0]?.id ?? '', name: current?.name ?? '', type: current?.type ?? '', accountOwner: current?.accountOwner ?? '', billingPeriod: current?.billingPeriod ?? 'MONTHLY',
+              providerKey: current?.provider.key ?? providerOptions[0]?.value ?? '', name: current?.name ?? '', type: current?.type ?? '', accountOwner: current?.accountOwner ?? '', billingPeriod: current?.billingPeriod ?? 'MONTHLY',
               purchasePrice: current?.purchasePrice?.toString() ?? '', renewalPrice: current?.renewalPrice?.toString() ?? '', currency: current?.currency ?? 'USD', startDate: toDateInput(current?.startDate), expirationDate: toDateInput(current?.expirationDate), renewalDate: toDateInput(current?.renewalDate),
               paymentStatus: current?.paymentStatus ?? 'PAID', autoRenew: current?.autoRenew ?? false, seatsTotal: current?.seatsTotal.toString() ?? '1', apiAvailable: current?.apiAvailable ?? false, creditsAvailable: current?.creditsAvailable?.toString() ?? '', usageLimits: current?.usageLimits ?? '',
-              licensingRestrictions: current?.licensingRestrictions ?? '', coveredCompanyIds: current?.coveredCompanyIds ?? [], multiEntityLicenseConfirmed: current?.multiEntityLicenseConfirmed ?? false, notes: current?.notes ?? '',
+              licensingRestrictions: current?.licensingRestrictions ?? '', notes: current?.notes ?? '',
             }}
             fields={[
               { name: 'name', label: t('common.name'), required: true },
               { name: 'type', label: t('subscriptions.planType'), required: true, placeholder: 'Teams' },
               { name: 'providerKey', label: t('common.provider'), required: true, type: 'select', options: providerOptions },
-              { name: 'companyId', label: t('subscriptions.owningCompany'), required: true, type: 'select', options: companies.map((c) => ({ value: c.id, label: c.name })) },
               { name: 'accountOwner', label: t('subscriptions.accountOwner'), required: true, hint: t('subscriptions.accountOwnerHint') },
               { name: 'billingPeriod', label: t('subscriptions.billingPeriod'), type: 'select', options: ['MONTHLY', 'ANNUAL'].map((v) => ({ value: v, label: te('billingPeriod', v) })) },
               { name: 'purchasePrice', label: t('subscriptions.purchasePrice'), required: true, type: 'number', min: 0, step: 'any' },
@@ -129,8 +125,6 @@ export default function SubscriptionsPage() {
               { name: 'usageLimits', label: t('subscriptions.usageLimits') },
               { name: 'autoRenew', label: t('subscriptions.autoRenew'), type: 'switch' },
               { name: 'apiAvailable', label: t('subscriptions.apiAvailable'), type: 'switch' },
-              { name: 'coveredCompanyIds', label: t('subscriptions.coveredCompanies'), type: 'checkbox-group', options: companies.map((c) => ({ value: c.id, label: c.name })), span: 2, hint: t('subscriptions.coveredHint') },
-              { name: 'multiEntityLicenseConfirmed', label: t('subscriptions.multiEntity'), type: 'switch', span: 2, hint: t('subscriptions.multiEntityHint') },
               { name: 'licensingRestrictions', label: t('subscriptions.licensingRestrictions'), type: 'textarea', span: 2 },
               { name: 'notes', label: t('common.notes'), type: 'textarea', span: 2 },
             ]}
@@ -183,7 +177,7 @@ function SubscriptionDrawer({ id, onClose, manage, costs }: { id: string | null;
   const release = useApiMutation((seatId: string) => api.delete(`/subscriptions/${id}/seats/${seatId}`), { invalidate: inv, successMessage: t('subscriptions.seatReleased') });
   const seated = new Set((s?.seats ?? []).filter((x) => !x.releasedAt).map((x) => x.userId));
   return (
-    <Drawer open={id !== null} onOpenChange={(o) => { if (!o) onClose(); }} title={s?.name ?? t('subscriptions.details')} description={s ? `${s.provider.name} · ${s.company.name}` : undefined} testId="subscription-drawer">
+    <Drawer open={id !== null} onOpenChange={(o) => { if (!o) onClose(); }} title={s?.name ?? t('subscriptions.details')} description={s ? s.provider.name : undefined} testId="subscription-drawer">
       {q.error ? <ErrorState title={t('common.loadFailed')} message={errorMessage(q.error)} onRetry={() => void q.refetch()} retryLabel={t('common.retry')} /> : !s ? <SkeletonRows /> : (
         <div className="space-y-6">
           <div className="flex flex-wrap gap-2">
@@ -206,7 +200,6 @@ function SubscriptionDrawer({ id, onClose, manage, costs }: { id: string | null;
           ]} />
           {!costs ? <p className="text-xs text-muted">{t('dashboard.costHidden')}</p> : null}
           {s.licensingRestrictions ? <Alert tone="warning" title={t('subscriptions.licensingRestrictions')}>{s.licensingRestrictions}</Alert> : null}
-          {s.coveredCompanyIds.length > 0 && !s.multiEntityLicenseConfirmed ? <Alert tone="warning">{t('subscriptions.multiEntityWarning')}</Alert> : null}
           {s.notes ? <p className="text-sm leading-6 text-muted">{s.notes}</p> : null}
           <section>
             <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold text-fg">{t('subscriptions.seats')}</h3><span className="tabular text-[13px] text-muted">{s.seatsAssigned} / {s.seatsTotal}</span></div>
@@ -261,7 +254,7 @@ function Insights() {
             <tbody>
               {d.subscriptions.map((s) => (
                 <tr key={s.id} className="border-b border-line last:border-0">
-                  <th scope="row" className="px-4 py-3 text-start font-medium text-fg">{s.name}<span className="block text-xs font-normal text-muted">{s.provider} · {s.company}</span></th>
+                  <th scope="row" className="px-4 py-3 text-start font-medium text-fg">{s.name}<span className="block text-xs font-normal text-muted">{s.provider}</span></th>
                   <td className="tabular px-4 py-3 text-end">{s.monthlyCostBase !== null ? formatCurrency(s.monthlyCostBase, s.baseCurrency, locale) : formatCurrency(s.monthlyCost, s.currency, locale)}</td>
                   <td className="tabular px-4 py-3 text-end">{s.seatsAssigned} / {s.seatsTotal}</td>
                   <td className="tabular px-4 py-3 text-end">{s.seatsUnassigned}</td>

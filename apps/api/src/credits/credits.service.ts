@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CreditAccount, CreditOwnerType, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { AppError } from '../common/http';
 import { creditEvents } from '../common/metrics';
@@ -10,10 +10,7 @@ type Tx = Prisma.TransactionClient;
 
 export interface ReserveInput {
   organizationId: string;
-  companyId: string;
-  departmentId?: string | null;
   userId: string;
-  projectId?: string | null;
   amount: number;
   providerKey: string;
   referenceType: string;
@@ -22,23 +19,19 @@ export interface ReserveInput {
 
 interface LockedAccount {
   id: string;
-  ownerType: CreditOwnerType;
+  ownerType: string;
   ownerId: string;
   balance: number;
   reserved: number;
-  dailyLimit: number | null;
-  monthlyLimit: number | null;
   lowBalanceThreshold: number | null;
 }
-
-const LEVEL_LABEL: Record<CreditOwnerType, string> = { ORGANIZATION: 'organization', COMPANY: 'company', DEPARTMENT: 'department', USER: 'employee', PROJECT: 'project' };
 
 /**
  * Internal credit accounting.
  *
- * Model — "nested caps": every level of the hierarchy (organization → company → department → employee,
- * plus the project) may hold an account. A spend must fit inside EVERY existing account in the chain and is
- * recorded against each of them. Balances are internal allocations; they are never the provider's real balance.
+ * Model — every user account has one credit balance, set by an administrator. A spend must fit inside it. Balances
+ * are internal allocations; they are never the provider's real balance. Accounts of companies, departments and
+ * projects from earlier versions stay in the ledger as history but are no longer charged.
  *
  * Concurrency — all balance changes run inside one database transaction that first takes row locks
  * (`SELECT … FOR UPDATE`, in id order to avoid deadlocks) on every affected account. Two simultaneous
@@ -52,14 +45,14 @@ export class CreditsService {
 
   // ── account helpers ──
 
-  async ensureAccount(organizationId: string, ownerType: CreditOwnerType, ownerId: string, tx: Tx = this.prisma) {
-    return tx.creditAccount.upsert({ where: { ownerType_ownerId: { ownerType, ownerId } }, create: { organizationId, ownerType, ownerId }, update: {} });
+  ensureAccount(organizationId: string, userId: string, tx: Tx = this.prisma) {
+    return tx.creditAccount.upsert({ where: { ownerType_ownerId: { ownerType: 'USER', ownerId: userId } }, create: { organizationId, ownerType: 'USER', ownerId: userId }, update: {} });
   }
 
   private async lock(tx: Tx, ids: string[]): Promise<LockedAccount[]> {
     if (!ids.length) return [];
     return tx.$queryRaw<LockedAccount[]>`
-      SELECT id, "ownerType", "ownerId", balance, reserved, "dailyLimit", "monthlyLimit", "lowBalanceThreshold"
+      SELECT id, "ownerType", "ownerId", balance, reserved, "lowBalanceThreshold"
       FROM credit_accounts WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
   }
 
@@ -82,57 +75,26 @@ export class CreditsService {
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
   }
 
-  private chainOwners(i: Pick<ReserveInput, 'organizationId' | 'companyId' | 'departmentId' | 'userId' | 'projectId'>) {
-    const owners: { ownerType: CreditOwnerType; ownerId: string }[] = [
-      { ownerType: 'USER', ownerId: i.userId },
-      { ownerType: 'COMPANY', ownerId: i.companyId },
-      { ownerType: 'ORGANIZATION', ownerId: i.organizationId },
-    ];
-    if (i.departmentId) owners.push({ ownerType: 'DEPARTMENT', ownerId: i.departmentId });
-    if (i.projectId) owners.push({ ownerType: 'PROJECT', ownerId: i.projectId });
-    return owners;
-  }
-
-  /** Read-only summary of the caller's allocation chain (used by dashboards and pre-flight checks). */
-  async chainSummary(i: Pick<ReserveInput, 'organizationId' | 'companyId' | 'departmentId' | 'userId' | 'projectId'>) {
-    const accounts = await this.prisma.creditAccount.findMany({ where: { OR: this.chainOwners(i) } });
-    const levels = await Promise.all(
-      accounts.map(async (a) => ({
-        accountId: a.id, level: a.ownerType, balance: a.balance, reserved: a.reserved, available: a.balance - a.reserved,
-        dailyLimit: a.dailyLimit, monthlyLimit: a.monthlyLimit, monthlyAllocation: a.monthlyAllocation,
-        usedToday: await this.usedSince(a.id, CreditsService.startOfDay()),
-        usedThisMonth: await this.usedSince(a.id, CreditsService.startOfMonth()),
-      })),
-    );
-    const effective = levels.length
-      ? Math.max(0, Math.min(...levels.map((l) => Math.min(l.available, l.dailyLimit != null ? l.dailyLimit - l.usedToday : Infinity, l.monthlyLimit != null ? l.monthlyLimit - l.usedThisMonth : Infinity))))
-      : 0;
-    return { levels, effectiveAvailable: effective, hasAllocation: levels.length > 0 };
+  /** A person's balance and this month's consumption. */
+  async summary(userId: string) {
+    const a = await this.prisma.creditAccount.findUnique({ where: { ownerType_ownerId: { ownerType: 'USER', ownerId: userId } } });
+    if (!a) return { accountId: null, balance: 0, reserved: 0, available: 0, monthlyCredits: 0, usedThisMonth: 0, hasAllocation: false };
+    return { accountId: a.id, balance: a.balance, reserved: a.reserved, available: a.balance - a.reserved, monthlyCredits: a.monthlyAllocation, usedThisMonth: await this.usedSince(a.id, CreditsService.startOfMonth()), hasAllocation: true };
   }
 
   // ── reserve / settle / release ──
 
-  /** Reserves `amount` credits along the whole chain. Returns the reservation group id (null for zero-cost actions). */
+  /** Reserves `amount` credits on the user's account. Returns the reservation group id (null for zero-cost actions). */
   async reserve(input: ReserveInput): Promise<string | null> {
     if (!Number.isInteger(input.amount) || input.amount < 0) throw new AppError(400, 'INVALID_AMOUNT', 'Credit amount must be a non-negative integer');
     if (input.amount === 0) return null;
     const groupId = randomUUID();
     await this.prisma.$transaction(async (tx) => {
-      const ids = (await tx.creditAccount.findMany({ where: { OR: this.chainOwners(input) }, select: { id: true } })).map((a) => a.id);
-      if (!ids.length) throw new AppError(402, 'NO_CREDIT_ALLOCATION', 'No credit allocation exists for you, your department or your company. Ask an administrator to allocate credits.');
-      const accounts = await this.lock(tx, ids);
-      for (const a of accounts) {
-        const level = LEVEL_LABEL[a.ownerType];
-        if (a.balance - a.reserved < input.amount) {
-          throw new AppError(402, 'INSUFFICIENT_CREDITS', `Not enough credits at ${level} level (available ${a.balance - a.reserved}, required ${input.amount}).`, { level: a.ownerType, available: a.balance - a.reserved, required: input.amount });
-        }
-        if (a.dailyLimit != null && (await this.usedSince(a.id, CreditsService.startOfDay(), tx)) + input.amount > a.dailyLimit) {
-          throw new AppError(429, 'DAILY_LIMIT_REACHED', `Daily credit limit reached at ${level} level (${a.dailyLimit}).`, { level: a.ownerType, limit: a.dailyLimit });
-        }
-        if (a.monthlyLimit != null && (await this.usedSince(a.id, CreditsService.startOfMonth(), tx)) + input.amount > a.monthlyLimit) {
-          throw new AppError(429, 'MONTHLY_LIMIT_REACHED', `Monthly credit limit reached at ${level} level (${a.monthlyLimit}).`, { level: a.ownerType, limit: a.monthlyLimit });
-        }
-      }
+      const own = await tx.creditAccount.findUnique({ where: { ownerType_ownerId: { ownerType: 'USER', ownerId: input.userId } }, select: { id: true } });
+      if (!own) throw new AppError(402, 'NO_CREDIT_ALLOCATION', 'There are no credits on your account yet. Ask an administrator to add some.');
+      const accounts = await this.lock(tx, [own.id]);
+      const available = accounts[0].balance - accounts[0].reserved;
+      if (available < input.amount) throw new AppError(402, 'INSUFFICIENT_CREDITS', `Not enough credits on your account (available ${available}, required ${input.amount}).`, { available, required: input.amount });
       for (const a of accounts) {
         await tx.creditAccount.update({ where: { id: a.id }, data: { reserved: { increment: input.amount } } });
         await tx.creditTransaction.create({
@@ -219,7 +181,7 @@ export class CreditsService {
 
   // ── administration ──
 
-  private async post(tx: Tx, accountId: string, type: 'ALLOCATION' | 'ADJUSTMENT' | 'EXPIRATION' | 'TRANSFER_IN' | 'TRANSFER_OUT' | 'RECONCILIATION', amount: number, extra: Partial<Prisma.CreditTransactionUncheckedCreateInput> = {}) {
+  private async post(tx: Tx, accountId: string, type: 'ALLOCATION' | 'ADJUSTMENT', amount: number, extra: Partial<Prisma.CreditTransactionUncheckedCreateInput> = {}) {
     const [a] = await this.lock(tx, [accountId]);
     if (!a) throw new AppError(404, 'ACCOUNT_NOT_FOUND', 'Credit account not found');
     const balanceAfter = a.balance + amount;
@@ -235,26 +197,44 @@ export class CreditsService {
     return tx;
   }
 
-  async adjust(accountId: string, delta: number, actorId: string, description: string) {
-    if (!Number.isInteger(delta) || delta === 0) throw new AppError(400, 'INVALID_AMOUNT', 'Adjustment must be a non-zero integer');
-    return this.prisma.$transaction((t) => this.post(t, accountId, 'ADJUSTMENT', delta, { actorId, description }));
-  }
-
-  async transfer(fromId: string, toId: string, amount: number, actorId: string, description: string) {
-    if (fromId === toId) throw new AppError(400, 'INVALID_TRANSFER', 'Source and destination must differ');
-    if (!Number.isInteger(amount) || amount <= 0) throw new AppError(400, 'INVALID_AMOUNT', 'Transfer amount must be a positive integer');
-    const groupId = randomUUID();
-    await this.prisma.$transaction(async (tx) => {
-      await this.lock(tx, [fromId, toId]); // consistent lock order
-      await this.post(tx, fromId, 'TRANSFER_OUT', -amount, { actorId, description, groupId, referenceType: 'CreditAccount', referenceId: toId });
-      await this.post(tx, toId, 'TRANSFER_IN', amount, { actorId, description, groupId, referenceType: 'CreditAccount', referenceId: fromId });
+  /**
+   * Sets what a person can spend (`available`) and, optionally, how many credits they start each month with
+   * (`monthly`, 0 = no monthly renewal). The difference is posted to the ledger; reserved credits stay reserved.
+   */
+  async setForUser(organizationId: string, userId: string, input: { available?: number; monthly?: number }, actorId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const { id } = await this.ensureAccount(organizationId, userId, tx);
+      const [a] = await this.lock(tx, [id]);
+      const before = await tx.creditAccount.findUniqueOrThrow({ where: { id } });
+      if (input.available !== undefined) {
+        const delta = input.available + a.reserved - a.balance;
+        if (delta) await this.post(tx, id, delta > 0 ? 'ALLOCATION' : 'ADJUSTMENT', delta, { actorId, description: `Balance set to ${input.available} by an administrator` });
+        // The new figure is final: temporary credits granted earlier no longer expire out of it.
+        const temporary = await tx.creditTransaction.findMany({ where: { accountId: id, type: 'ALLOCATION', expiresAt: { not: null } }, select: { id: true } });
+        const closed = await tx.creditTransaction.findMany({ where: { accountId: id, type: 'EXPIRATION', referenceType: 'CreditTransaction', referenceId: { in: temporary.map((t) => t.id) } }, select: { referenceId: true } });
+        for (const t of temporary) {
+          if (closed.some((c) => c.referenceId === t.id)) continue;
+          await tx.creditTransaction.create({ data: { accountId: id, type: 'EXPIRATION', amount: 0, balanceAfter: input.available + a.reserved, reservedAfter: a.reserved, referenceType: 'CreditTransaction', referenceId: t.id, actorId, description: 'Replaced by the balance an administrator set' } });
+        }
+      }
+      if (input.monthly && !before.monthlyAllocation) {
+        // Renewal starts next month; without this marker the hourly catch-up would replace the balance right away.
+        const period = new Date().toISOString().slice(0, 7);
+        const balance = input.available === undefined ? a.balance : input.available + a.reserved;
+        if (!(await tx.creditTransaction.count({ where: { accountId: id, type: 'ALLOCATION', referenceType: 'MonthlyCycle', referenceId: period } }))) {
+          await tx.creditTransaction.create({ data: { accountId: id, type: 'ALLOCATION', amount: 0, balanceAfter: balance, reservedAfter: a.reserved, referenceType: 'MonthlyCycle', referenceId: period, actorId, description: 'Monthly renewal switched on; starts next month' } });
+        }
+      }
+      const monthly = input.monthly ?? before.monthlyAllocation;
+      const reference = Math.max(input.available ?? 0, monthly);
+      await tx.creditAccount.update({ where: { id }, data: { monthlyAllocation: monthly, ...(reference ? { lowBalanceThreshold: Math.floor(reference / 10) } : {}) } });
+      return { available: before.balance - before.reserved, monthly: before.monthlyAllocation };
     });
-    return { groupId };
   }
 
   /** Expires temporary allocations whose expiry has passed (unused remainder only). Idempotent. */
   async expireTemporaryAllocations(now = new Date()) {
-    const due = await this.prisma.creditTransaction.findMany({ where: { type: 'ALLOCATION', expiresAt: { lte: now } }, take: 500 });
+    const due = await this.prisma.creditTransaction.findMany({ where: { type: 'ALLOCATION', expiresAt: { lte: now }, account: { ownerType: 'USER' } }, take: 500 });
     let expired = 0;
     for (const alloc of due) {
       await this.prisma.$transaction(async (tx) => {
@@ -271,7 +251,7 @@ export class CreditsService {
 
   /** Monthly cycle: unused credits expire and the configured monthly allocation is granted. Idempotent per period. */
   async runMonthlyCycle(period = new Date().toISOString().slice(0, 7)) {
-    const accounts = await this.prisma.creditAccount.findMany({ where: { monthlyAllocation: { gt: 0 } }, select: { id: true } });
+    const accounts = await this.prisma.creditAccount.findMany({ where: { ownerType: 'USER', monthlyAllocation: { gt: 0 } }, select: { id: true } });
     let processed = 0;
     for (const { id } of accounts) {
       await this.prisma.$transaction(async (tx) => {
@@ -296,33 +276,13 @@ export class CreditsService {
   private async checkLowBalance(accounts: LockedAccount[]) {
     for (const a of accounts) {
       const available = a.balance - a.reserved;
-      if (a.lowBalanceThreshold == null || available > a.lowBalanceThreshold) continue;
-      const day = new Date().toISOString().slice(0, 10);
-      const full = await this.prisma.creditAccount.findUnique({ where: { id: a.id } });
-      if (!full) continue;
-      const input = {
-        type: available <= 0 ? 'credits.limit_reached' : 'credits.low',
-        severity: 'warning' as const,
-        title: available <= 0 ? 'Credit allocation exhausted' : 'Credit balance is low',
-        body: `The ${LEVEL_LABEL[a.ownerType]} credit allocation has ${available} credits remaining.`,
-        link: '/credits',
-        dedupeKey: `credits-low:${a.id}:${day}`,
-        email: true,
-      };
-      if (a.ownerType === 'USER') await this.notifications.notify([a.ownerId], input);
-      const companyId = await this.companyOf(full);
-      await this.notifications.notifyPermission(full.organizationId, 'credits.manage', input, { companyId: companyId ?? undefined });
-    }
-  }
-
-  /** Resolves which company an account belongs to (null for organization-level accounts). */
-  async companyOf(account: Pick<CreditAccount, 'ownerType' | 'ownerId'>): Promise<string | null> {
-    switch (account.ownerType) {
-      case 'COMPANY': return account.ownerId;
-      case 'DEPARTMENT': return (await this.prisma.department.findUnique({ where: { id: account.ownerId }, select: { companyId: true } }))?.companyId ?? null;
-      case 'USER': return (await this.prisma.user.findUnique({ where: { id: account.ownerId }, select: { companyId: true } }))?.companyId ?? null;
-      case 'PROJECT': return (await this.prisma.project.findUnique({ where: { id: account.ownerId }, select: { companyId: true } }))?.companyId ?? null;
-      default: return null;
+      if (a.ownerType !== 'USER' || a.lowBalanceThreshold == null || available > a.lowBalanceThreshold) continue;
+      const owner = await this.prisma.user.findUnique({ where: { id: a.ownerId }, select: { fullName: true, organizationId: true } });
+      if (!owner) continue;
+      const empty = available <= 0;
+      const common = { type: empty ? 'credits.limit_reached' : 'credits.low', severity: 'warning' as const, title: empty ? 'Credits used up' : 'Credits are running low', dedupeKey: `credits-low:${a.id}:${new Date().toISOString().slice(0, 10)}`, email: true };
+      await this.notifications.notify([a.ownerId], { ...common, body: `You have ${available} credits left.`, link: '/dashboard' });
+      await this.notifications.notifyPermission(owner.organizationId, 'credits.manage', { ...common, body: `${owner.fullName} has ${available} credits left.`, link: `/employees?id=${a.ownerId}` }, { excludeUserId: a.ownerId });
     }
   }
 }

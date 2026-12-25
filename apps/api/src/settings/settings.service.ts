@@ -8,13 +8,12 @@ export const SETTING_DEFAULTS = {
   currencies: { base: 'AED', rates: { AED: 1, USD: 3.6725, EUR: 4.0, GBP: 4.65, SAR: 0.979 } as Record<string, number> },
   /** Internal accounting value of one credit. This is an ESTIMATE used for cost allocation, not a provider invoice figure. */
   'credits.unitCost': { amount: 0.01, currency: 'USD' },
-  'credits.requireProjectForDownloads': { enabled: false },
-  'credits.requireProjectForGenerations': { enabled: true },
   'downloads.duplicateWindowHours': { hours: 24 },
   'notifications.channels': { slackWebhookUrl: '', teamsWebhookUrl: '', events: [] as string[] },
   'subscriptions.reminderDays': { days: [30, 15, 7, 3, 1] },
   'retention': { auditLogDays: 2555, usageRecordDays: 1095, notificationDays: 180, generationOutputDays: 730 },
-  'branding': { productName: 'IST Creative Hub', supportEmail: '' },
+  /** `licenseHolder` is the legal name written on licence records; the organization name is used while it is empty. */
+  'branding': { productName: 'IST Creative Hub', supportEmail: '', licenseHolder: '' },
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
@@ -36,6 +35,11 @@ export class SettingsService {
   async get<K extends SettingKey>(organizationId: string, key: K): Promise<(typeof SETTING_DEFAULTS)[K]> {
     const row = await this.prisma.systemSetting.findUnique({ where: { organizationId_key: { organizationId, key } } });
     return { ...SETTING_DEFAULTS[key], ...((row?.value as object) ?? {}) } as (typeof SETTING_DEFAULTS)[K];
+  }
+
+  async licenseHolder(organizationId: string) {
+    const { licenseHolder } = await this.get(organizationId, 'branding');
+    return licenseHolder || (await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true } })).name;
   }
 
   async all(organizationId: string) {

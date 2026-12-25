@@ -12,14 +12,12 @@ import { Drawer } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { useCompanies } from '@/components/layout/company-context';
 import { DefList } from '@/components/shared';
 import { formatDateTime } from '@/lib/format';
 
 export default function AuditLogsPage() {
   const { t, te, locale } = useI18n();
   const table = useTableState({ pageSize: 25 });
-  const { companyId, companyName } = useCompanies();
   const [action, setAction] = useState('');
   const [targetType, setTargetType] = useState('');
   const [result, setResult] = useState('');
@@ -28,7 +26,7 @@ export default function AuditLogsPage() {
   const [open, setOpen] = useState<AuditLog | null>(null);
   const reset = () => { setAction(''); setTargetType(''); setResult(''); setFrom(''); setTo(''); table.setQ(''); };
   const query = usePagedQuery<AuditLog>('/audit-logs', {
-    ...table.params, companyId: companyId ?? undefined, action: action.trim() || undefined, targetType: targetType.trim() || undefined, result: result || undefined,
+    ...table.params, action: action.trim() || undefined, targetType: targetType.trim() || undefined, result: result || undefined,
     from: from ? new Date(`${from}T00:00:00.000Z`).toISOString() : undefined, to: to ? new Date(`${to}T23:59:59.999Z`).toISOString() : undefined,
   });
   const columns: Column<AuditLog>[] = [
@@ -65,7 +63,6 @@ export default function AuditLogsPage() {
               { label: t('audit.time'), value: formatDateTime(open.createdAt, locale) },
               { label: t('audit.result'), value: <StatusBadge status={open.result} label={te('status', open.result)} /> },
               { label: t('audit.actor'), value: open.actorEmail ?? t('approvals.system') },
-              { label: t('common.company'), value: open.companyId ? companyName(open.companyId) : '—' },
               { label: t('audit.target'), value: open.targetType ? `${open.targetType}${open.targetId ? ` · ${open.targetId}` : ''}` : '—' },
               { label: t('audit.ip'), value: open.ip ?? '—' },
               { label: t('audit.requestId'), value: <span className="font-mono text-xs">{open.requestId ?? '—'}</span> },

@@ -119,7 +119,7 @@ const VIEWPORTS = [
   { name: 'tablet', width: 820, height: 1180 },
   { name: 'desktop', width: 1440, height: 900 },
 ] as const;
-const ROUTES = ['dashboard', 'resources', 'aiWorkspace', 'employees', 'subscriptions', 'credits', 'approvals', 'integrations', 'reports', 'financialAnalytics', 'auditLogs', 'settings'];
+const ROUTES = ['dashboard', 'resources', 'aiWorkspace', 'employees', 'subscriptions', 'approvals', 'integrations', 'reports', 'financialAnalytics', 'auditLogs', 'settings'];
 
 for (const vp of VIEWPORTS) {
   test(`responsive at ${vp.width}×${vp.height}: no horizontal page overflow`, async () => {

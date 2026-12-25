@@ -3,6 +3,24 @@
 All notable changes to IST Creative Hub. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-25
+### Changed
+- **Everything is set on the user account.** One form holds the account type (administrator or employee), what the person can use, their
+  credits, an optional monthly renewal and download limits.
+- Each person has one credit balance. Credits are typed into the user form; there are no pools above it.
+- An approval rule names one person, or anyone who may approve.
+- Licence records take their holder from the setting *Licence holder* (default: the organisation name).
+- Extension 1.0.2: shows name and e-mail only, no project field.
+### Removed
+- Companies, departments, projects, roles, provider access grants, budgets and their pages, API routes and three reports.
+### Database
+- Migration `20261225120000_user_accounts` (runs automatically on deploy; deletes nothing). Every user keeps the permissions and provider access
+  they had; full administrators become administrators. Credits held by the organisation or a company are divided equally among the active
+  people in it who had no balance of their own. Role-based approval rules now accept any approver.
+- People who could see only one company or department now see everyone's records if they hold a management permission. Per-account daily and
+  monthly **credit** caps and per-grant AI model restrictions no longer apply. Scheduled reports filtered by company, and the removed
+  reports, stop. The usage policies have a new version, so everybody accepts them once more.
+
 ## [1.1.2] — 2026-12-25
 ### Changed
 - Extension 1.0.1 shows which account and company it is signed in with, and names the company when it has no credits.

@@ -4,14 +4,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import * as DM from '@radix-ui/react-dropdown-menu';
-import { Bell, Building2, Coins, KeyRound, LogOut, Menu as MenuIcon, PanelLeft, PanelLeftClose, Search, Settings, UserRound } from 'lucide-react';
+import { Bell, Coins, KeyRound, LogOut, Menu as MenuIcon, PanelLeft, PanelLeftClose, Search, Settings, UserRound } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/i18n';
 import { useApiQuery } from '@/lib/query';
 import type { CreditSummary } from '@/lib/types';
 import { formatCompact, initials } from '@/lib/format';
 import { menuContentClass, menuItemClass } from '@/components/ui/menu';
-import { useCompanies } from './company-context';
 import { LanguageSwitcher, ThemeToggle } from './prefs-controls';
 import { CreditsDialog } from './credits-dialog';
 import { cn } from '@/lib/cn';
@@ -22,7 +21,6 @@ export function Topbar({ onOpenMobileNav, collapsed, onToggleCollapsed, unread }
   const { user, can, logout } = useAuth();
   const { t, locale, dir } = useI18n();
   const router = useRouter();
-  const { companies, companyId, setCompanyId, multi } = useCompanies();
   const [creditsOpen, setCreditsOpen] = useState(false);
   const credits = useApiQuery<CreditSummary>('/credits/me', undefined, { staleTime: 30_000 });
   const CollapseIcon = collapsed ? PanelLeft : PanelLeftClose;
@@ -35,29 +33,6 @@ export function Topbar({ onOpenMobileNav, collapsed, onToggleCollapsed, unread }
       <button type="button" className={cn(iconBtn, 'hidden lg:grid')} onClick={onToggleCollapsed} aria-label={collapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')} aria-pressed={collapsed} data-testid="sidebar-collapse">
         <CollapseIcon aria-hidden className="rtl-flip size-[18px]" />
       </button>
-
-      {/* Company context */}
-      <div className="flex min-w-0 items-center gap-2" data-testid="company-context">
-        <Building2 aria-hidden className="hidden size-4 shrink-0 text-muted sm:block" />
-        {multi ? (
-          <>
-            <label htmlFor="company-context-select" className="sr-only">{t('topbar.companyContext')}</label>
-            <select
-              id="company-context-select"
-              value={companyId ?? ''}
-              onChange={(e) => setCompanyId(e.target.value || undefined)}
-              className="h-9 max-w-[9.5rem] min-w-0 truncate rounded-lg border border-transparent bg-transparent pe-6 text-sm font-medium text-fg hover:border-line-strong sm:max-w-56"
-            >
-              <option value="">{t('topbar.allCompanies')}</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </>
-        ) : (
-          <span className="max-w-[9.5rem] truncate text-sm font-medium text-fg sm:max-w-56">{user?.company?.name ?? '—'}</span>
-        )}
-      </div>
 
       <div className="flex-1" />
 
@@ -73,9 +48,9 @@ export function Topbar({ onOpenMobileNav, collapsed, onToggleCollapsed, unread }
         </>
       ) : null}
 
-      <button type="button" onClick={() => setCreditsOpen(true)} data-testid="credit-chip" aria-label={t('topbar.creditsAria', { n: credits.data ? credits.data.effectiveAvailable : '—' })} className="tabular inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft px-2.5 text-[13px] font-semibold text-accent-strong transition-colors hover:border-accent sm:px-3">
+      <button type="button" onClick={() => setCreditsOpen(true)} data-testid="credit-chip" aria-label={t('topbar.creditsAria', { n: credits.data ? credits.data.available : '—' })} className="tabular inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft px-2.5 text-[13px] font-semibold text-accent-strong transition-colors hover:border-accent sm:px-3">
         <Coins aria-hidden className="size-4" />
-        <span>{credits.data ? formatCompact(credits.data.effectiveAvailable, locale) : '—'}</span>
+        <span>{credits.data ? formatCompact(credits.data.available, locale) : '—'}</span>
         <span className="hidden font-medium md:inline">{t('topbar.credits')}</span>
       </button>
 
@@ -104,7 +79,7 @@ export function Topbar({ onOpenMobileNav, collapsed, onToggleCollapsed, unread }
             <div className="border-b border-line px-3 py-2.5">
               <p className="truncate text-sm font-semibold text-fg">{user?.fullName}</p>
               <p className="truncate text-xs text-muted">{user?.email}</p>
-              <p className="mt-1 truncate text-xs text-muted">{user?.roles.map((r) => t(`roles.names.${r}`, undefined, r)).join(' · ')}</p>
+              <p className="mt-1 truncate text-xs text-muted">{user?.isAdmin ? t('employees.administrator') : t('employees.employee')}</p>
             </div>
             <div className="p-1 sm:hidden">
               <div className="flex items-center justify-between px-1.5">

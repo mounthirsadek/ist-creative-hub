@@ -4,28 +4,12 @@ import type { ReactNode } from 'react';
 import { ExternalLink as ExternalIcon } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useApiQuery } from '@/lib/query';
-import type { Paged } from '@/lib/api';
-import type { Department, DirectoryUser, Project, ProviderCatalogueItem } from '@/lib/types';
+import type { DirectoryUser, ProviderCatalogueItem, PublicSettings } from '@/lib/types';
 import { MockBadge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
-import { useAuth } from '@/lib/auth';
 
 export function useProviders() {
   return useApiQuery<ProviderCatalogueItem[]>('/providers', undefined, { staleTime: 30_000 });
-}
-
-/** Projects the signed-in user may charge work to (active / planning projects they are a member of). */
-export function useMyProjects() {
-  const { can } = useAuth();
-  const q = useApiQuery<Paged<Project>>(can('projects.view') ? '/projects' : null, { mine: 'true', pageSize: 100, sort: 'name', order: 'asc' }, { staleTime: 60_000 });
-  const open = (q.data?.data ?? []).filter((p) => p.status === 'ACTIVE' || p.status === 'PLANNING');
-  return { ...q, options: open.map((p) => ({ value: p.id, label: `${p.name} · ${p.code}` })) };
-}
-
-export function useAllProjects(companyId?: string) {
-  const { can } = useAuth();
-  const q = useApiQuery<Paged<Project>>(can('projects.view') ? '/projects' : null, { pageSize: 100, sort: 'name', order: 'asc', companyId }, { staleTime: 60_000 });
-  return { ...q, options: (q.data?.data ?? []).map((p) => ({ value: p.id, label: `${p.name} · ${p.code}` })) };
 }
 
 export function ProviderName({ providerKey, name, isMock, className }: { providerKey?: string | null; name?: string; isMock?: boolean; className?: string }) {
@@ -109,13 +93,13 @@ export function Thumb({ src, alt, className }: { src: string | null | undefined;
   );
 }
 
-export function useDepartments(companyId?: string | null) {
-  const q = useApiQuery<Paged<Department>>('/departments', { pageSize: 100, sort: 'name', order: 'asc', companyId: companyId || undefined }, { staleTime: 60_000 });
-  return { ...q, options: (q.data?.data ?? []).map((d) => ({ value: d.id, label: d.company && !companyId ? `${d.name} · ${d.company.name}` : d.name })) };
+/** Lightweight people picker source (id, name, job title) limited to what the caller may see. */
+export function useDirectory() {
+  const q = useApiQuery<DirectoryUser[]>('/users/directory', undefined, { staleTime: 60_000 });
+  return { ...q, options: (q.data ?? []).map((u) => ({ value: u.id, label: u.jobTitle ? `${u.fullName} — ${u.jobTitle}` : u.fullName })) };
 }
 
-/** Lightweight people picker source (id, name, job title) limited to what the caller may see. */
-export function useDirectory(companyId?: string | null) {
-  const q = useApiQuery<DirectoryUser[]>('/users/directory', { companyId: companyId || undefined }, { staleTime: 60_000 });
-  return { ...q, options: (q.data ?? []).map((u) => ({ value: u.id, label: u.jobTitle ? `${u.fullName} — ${u.jobTitle}` : u.fullName })) };
+/** Organisation currency table (base + rates) and branding, available to every signed-in user. */
+export function usePublicSettings() {
+  return useApiQuery<PublicSettings>('/settings/public', undefined, { staleTime: 10 * 60_000 });
 }

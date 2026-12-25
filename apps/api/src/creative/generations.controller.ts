@@ -16,7 +16,6 @@ class CreateGenerationDto {
   @IsEnum(GenerationType) type: GenerationType;
   @IsString() @MaxLength(80) model: string;
   @IsOptional() @IsString() @MaxLength(4000) prompt?: string;
-  @IsOptional() @IsString() projectId?: string | null;
   @IsOptional() @IsString() @MaxLength(10) aspectRatio?: string;
   @IsOptional() @IsString() @MaxLength(10) resolution?: string;
   @IsOptional() @IsInt() @Min(1) @Max(8) numOutputs?: number;
@@ -26,7 +25,6 @@ class CreateGenerationDto {
 class GenerationQuery extends PageQuery {
   @IsOptional() @IsEnum(GenerationStatus) status?: GenerationStatus;
   @IsOptional() @IsEnum(GenerationType) type?: GenerationType;
-  @IsOptional() @IsString() projectId?: string;
   @IsOptional() @IsString() view?: string;
 }
 
@@ -37,8 +35,8 @@ export class GenerationsController {
 
   @Get('generations')
   async list(@CurrentUser() user: AuthUser, @Query() q: GenerationQuery) {
-    const scopeWhere = q.view === 'all' ? this.scope.ownOrScoped(user, 'ai.view_all') : { userId: user.id };
-    const where: Prisma.GenerationJobWhereInput = { ...(scopeWhere as object), status: q.status, type: q.type, projectId: q.projectId, ...(q.q ? { prompt: { contains: q.q, mode: 'insensitive' } } : {}) };
+    const scopeWhere = q.view === 'all' ? this.scope.ownOr(user, 'ai.view_all') : { userId: user.id };
+    const where: Prisma.GenerationJobWhereInput = { ...(scopeWhere as object), status: q.status, type: q.type, ...(q.q ? { prompt: { contains: q.q, mode: 'insensitive' } } : {}) };
     const { skip, take } = paging(q);
     const [rows, total] = await Promise.all([this.prisma.generationJob.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take, include: { outputs: { orderBy: { index: 'asc' }, take: 4 } } }), this.prisma.generationJob.count({ where })]);
     const users = await this.prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, fullName: true } });

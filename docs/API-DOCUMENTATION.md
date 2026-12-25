@@ -24,9 +24,9 @@
 | 400 | `VALIDATION_ERROR` | Body or query failed validation (`details` lists the fields) |
 | 401 | `UNAUTHORIZED` | Missing, expired or wrong credentials |
 | 402 | `INSUFFICIENT_CREDITS` | An account in the allocation chain is short (`details.level`) |
-| 402 | `NO_CREDIT_ALLOCATION` | No credit account exists in the caller's chain |
-| 403 | `FORBIDDEN`, `PROVIDER_ACCESS_NOT_GRANTED`, `NO_LICENSED_SEAT`, `MODEL_NOT_ALLOWED`, `ROLE_ESCALATION`, `CSRF_CHECK_FAILED` | Not permitted |
-| 404 | `NOT_FOUND` | Does not exist **or is outside your company/department** |
+| 402 | `NO_CREDIT_ALLOCATION` | The caller has no credits yet |
+| 403 | `FORBIDDEN`, `PROVIDER_NOT_PERMITTED`, `NO_LICENSED_SEAT`, `MODEL_NOT_ALLOWED`, `PERMISSION_ESCALATION`, `CSRF_CHECK_FAILED` | Not permitted |
+| 404 | `NOT_FOUND` | Does not exist **or is not yours to see** |
 | 409 | `DUPLICATE_REQUEST` | Same resource requested recently — resend with `"confirmDuplicate": true` to proceed |
 | 409 | `INVALID_STATE`, `ALREADY_DECIDED`, `NO_SEATS_AVAILABLE`, `DISCLOSURE_REQUIRED`, `CANCEL_UNSUPPORTED`, … | State conflict (message explains) |
 | 413 / 415 / 422 | `FILE_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE`, `MALWARE_DETECTED` | Upload refused |
@@ -72,30 +72,10 @@ GET /api/v1/auth/me
   "twoFactorEnabled": false,
   "mustChangePassword": false,
   "lastLoginAt": "2026-12-18T20:43:23.397Z",
-  "company": {
-    "id": "cmxtfetk0001f7dkozymkd4ml",
-    "name": "IST Markets",
-    "slug": "ist-markets",
-    "brandColor": "#12394A",
-    "logoUrl": null,
-    "defaultCurrency": "AED"
-  },
-  "department": {
-    "id": "cmxtfetnj002d7dkobllox6w1",
-    "name": "Creative Studio"
-  },
-  "roles": [
-    "graphic_designer"
-  ],
+  "company": { "id": "cmxtfetjs001b7dko3tv6lg1j", "name": "IST Group" },
+  "isAdmin": false,
   "scope": "SELF",
-  "permissions": [
-    "ai.generate_image",
-    "ai.upscale",
-    "…"
-  ],
-  "companyIds": [
-    "cmxtfetk0001f7dkozymkd4ml"
-  ]
+  "permissions": ["ai.generate_image", "ai.upscale", "…"]
 }
 ```
 
@@ -181,7 +161,7 @@ GET /api/v1/resources/search?term=skyline
 POST /api/v1/downloads
 Idempotency-Key: da7cf8e2-1a83-4f46-82cf-e3c990016a75
 
-{"providerKey": "freepik", "resourceId": "mock-photo-1476865710-0", "projectId": "cmxtfetqh003s7dkoerlq3ugg", "justification": "Campaign landing page"}
+{"providerKey": "freepik", "resourceId": "mock-photo-1476865710-0", "justification": "Campaign landing page"}
 ```
 `201`
 ```json
@@ -190,8 +170,6 @@ Idempotency-Key: da7cf8e2-1a83-4f46-82cf-e3c990016a75
     "id": "cmxtggsg200137d6ayqpo4i8v",
     "userId": "cmxtfetoo002v7dkoh2gtybsh",
     "companyId": "cmxtfetk0001f7dkozymkd4ml",
-    "departmentId": "cmxtfetnj002d7dkobllox6w1",
-    "projectId": "cmxtfetqh003s7dkoerlq3ugg",
     "providerKey": "freepik",
     "connectionId": "cmxtfetps003b7dkowf4tbrag",
     "subscriptionId": null,
@@ -235,7 +213,7 @@ Returns the original request; nothing is charged again.
 POST /api/v1/downloads
 Idempotency-Key: da7cf8e2-1a83-4f46-82cf-e3c990016a75
 
-{"providerKey": "freepik", "resourceId": "mock-photo-1476865710-0", "projectId": "cmxtfetqh003s7dkoerlq3ugg", "justification": "Campaign landing page"}
+{"providerKey": "freepik", "resourceId": "mock-photo-1476865710-0", "justification": "Campaign landing page"}
 ```
 `201`
 ```json
@@ -244,8 +222,6 @@ Idempotency-Key: da7cf8e2-1a83-4f46-82cf-e3c990016a75
     "id": "cmxtggsg200137d6ayqpo4i8v",
     "userId": "cmxtfetoo002v7dkoh2gtybsh",
     "companyId": "cmxtfetk0001f7dkozymkd4ml",
-    "departmentId": "cmxtfetnj002d7dkobllox6w1",
-    "projectId": "cmxtfetqh003s7dkoerlq3ugg",
     "providerKey": "freepik",
     "connectionId": "cmxtfetps003b7dkowf4tbrag",
     "subscriptionId": null,
@@ -283,7 +259,7 @@ The hub never contacts Envato. The employee downloads on the official site with 
 POST /api/v1/downloads
 Idempotency-Key: 43716e62-1005-4ed3-a4f9-12cd4b8a7acf
 
-{"providerKey": "envato_elements", "resourceUrl": "https://elements.envato.com/corporate-intro-ABC123XYZ", "projectId": "cmxtfetqh003s7dkoerlq3ugg", "justification": "Investor video"}
+{"providerKey": "envato_elements", "resourceUrl": "https://elements.envato.com/corporate-intro-ABC123XYZ", "justification": "Investor video"}
 ```
 `201`
 ```json
@@ -292,8 +268,6 @@ Idempotency-Key: 43716e62-1005-4ed3-a4f9-12cd4b8a7acf
     "id": "cmxtggsjn001p7d6ah50k1zko",
     "userId": "cmxtfetoo002v7dkoh2gtybsh",
     "companyId": "cmxtfetk0001f7dkozymkd4ml",
-    "departmentId": "cmxtfetnj002d7dkobllox6w1",
-    "projectId": "cmxtfetqh003s7dkoerlq3ugg",
     "providerKey": "envato_elements",
     "connectionId": "cmxtfetpp00397dkol3j6owpi",
     "subscriptionId": "cmxtfetpw003f7dko31xospy0",
@@ -339,7 +313,7 @@ Returns immediately. Poll the job; nothing is retried automatically.
 POST /api/v1/generations
 Idempotency-Key: e00eacc9-7a13-425c-a8f4-d87298123cb3
 
-{"providerKey": "magnific", "type": "TEXT_TO_IMAGE", "model": "mock-image", "prompt": "Minimal isometric city, teal accents", "aspectRatio": "16:9", "numOutputs": 1, "projectId": "cmxtfetqh003s7dkoerlq3ugg"}
+{"providerKey": "magnific", "type": "TEXT_TO_IMAGE", "model": "mock-image", "prompt": "Minimal isometric city, teal accents", "aspectRatio": "16:9", "numOutputs": 1}
 ```
 `201`
 ```json
@@ -348,8 +322,6 @@ Idempotency-Key: e00eacc9-7a13-425c-a8f4-d87298123cb3
     "id": "cmxtggsky001v7d6a8cnu9en0",
     "userId": "cmxtfetoo002v7dkoh2gtybsh",
     "companyId": "cmxtfetk0001f7dkozymkd4ml",
-    "departmentId": "cmxtfetnj002d7dkobllox6w1",
-    "projectId": "cmxtfetqh003s7dkoerlq3ugg",
     "providerKey": "magnific",
     "connectionId": "cmxtfetpv003d7dkobt40gde4",
     "type": "TEXT_TO_IMAGE",
@@ -391,8 +363,6 @@ GET /api/v1/generations/cmxtggsky001v7d6a8cnu9en0
   "id": "cmxtggsky001v7d6a8cnu9en0",
   "userId": "cmxtfetoo002v7dkoh2gtybsh",
   "companyId": "cmxtfetk0001f7dkozymkd4ml",
-  "departmentId": "cmxtfetnj002d7dkobllox6w1",
-  "projectId": "cmxtfetqh003s7dkoerlq3ugg",
   "providerKey": "magnific",
   "connectionId": "cmxtfetpv003d7dkobt40gde4",
   "type": "TEXT_TO_IMAGE",
@@ -443,34 +413,12 @@ GET /api/v1/credits/me
 `200`
 ```json
 {
-  "levels": [
-    {
-      "accountId": "cmxtfetqp003v7dkolzva34io",
-      "level": "ORGANIZATION",
-      "balance": 19968,
-      "reserved": 0,
-      "available": 19968,
-      "dailyLimit": null,
-      "monthlyLimit": null,
-      "monthlyAllocation": 0,
-      "usedToday": 32,
-      "usedThisMonth": 32
-    },
-    {
-      "accountId": "cmxtfetqu003y7dkojgoy2p9q",
-      "level": "COMPANY",
-      "balance": 9968,
-      "reserved": 0,
-      "available": 9968,
-      "dailyLimit": null,
-      "monthlyLimit": null,
-      "monthlyAllocation": 0,
-      "usedToday": 32,
-      "usedThisMonth": 32
-    },
-    "…"
-  ],
-  "effectiveAvailable": 189,
+  "accountId": "cmxtfetqp003v7dkolzva34io",
+  "balance": 189,
+  "reserved": 0,
+  "available": 189,
+  "monthlyCredits": 0,
+  "usedThisMonth": 11,
   "hasAllocation": true
 }
 ```
@@ -488,12 +436,10 @@ GET /api/v1/approvals?status=PENDING&pageSize=1
       "id": "cmxtggsju001r7d6aqn7iukkm",
       "organizationId": "cmxtfetjs001b7dko3tv6lg1j",
       "companyId": "cmxtfetk0001f7dkozymkd4ml",
-      "departmentId": "cmxtfetnj002d7dkobllox6w1",
       "requesterId": "cmxtfetoo002v7dkoh2gtybsh",
       "type": "DOWNLOAD",
       "status": "PENDING",
       "ruleId": "cmxtfetrd004i7dko6u13tmz9",
-      "approverRoleKey": "department_manager",
       "approverUserId": null,
       "subjectType": "DownloadRequest",
       "subjectId": "cmxtggsjn001p7d6ah50k1zko",
@@ -501,7 +447,6 @@ GET /api/v1/approvals?status=PENDING&pageSize=1
       "summary": "Investor video",
       "creditCost": 0,
       "payload": {
-        "projectId": "cmxtfetqh003s7dkoerlq3ugg",
         "resourceUrl": "https://elements.envato.com/corporate-intro-ABC123XYZ",
         "estimatedCredits": 0
       },
@@ -610,7 +555,7 @@ Idempotency-Key: f5d0eab3-9949-4660-9084-93273b8f34bd
 }
 ```
 
-### Error example — outside your scope
+### Error example — not yours to see
 
 ```http
 GET /api/v1/users/does-not-exist
@@ -628,7 +573,7 @@ GET /api/v1/users/does-not-exist
 
 ### Connect a provider (administrator)
 ```http
-POST  /api/v1/providers/connections                     create (provider, mode LIVE | MANUAL | MOCK, scope, name)
+POST  /api/v1/providers/connections                     create (provider, mode LIVE | MANUAL | MOCK, name)
 PUT   /api/v1/providers/connections/{id}/credentials    { "apiKey": "…", "legacyHeader": false }   — write-only
 POST  /api/v1/providers/connections/{id}/verify         → { connection, message, models, isMock }
 PATCH /api/v1/providers/connections/{id}                entitlements, creditRules, limits, disclosedToProvider
@@ -681,6 +626,10 @@ Generated from `openapi.json`. Request and response schemas are in that file.
 | `POST` | `/api/v1/auth/2fa/enable` |  |
 | `POST` | `/api/v1/auth/2fa/setup` |  |
 | `POST` | `/api/v1/auth/2fa/verify` | Complete sign-in with a TOTP or recovery code |
+| `POST` | `/api/v1/auth/extension/2fa` |  |
+| `POST` | `/api/v1/auth/extension/login` | Browser extension: sign in with work e-mail and password (limited session) |
+| `POST` | `/api/v1/auth/extension/logout` |  |
+| `POST` | `/api/v1/auth/extension/refresh` |  |
 | `POST` | `/api/v1/auth/login` | Sign in with work e-mail and password |
 | `POST` | `/api/v1/auth/logout` |  |
 | `GET` | `/api/v1/auth/me` | Current employee profile, roles, scope and effective permissions |
@@ -690,14 +639,6 @@ Generated from `openapi.json`. Request and response schemas are in that file.
 | `POST` | `/api/v1/auth/password/change` |  |
 | `POST` | `/api/v1/auth/refresh` | Rotate the refresh token and obtain a new access token |
 
-### Companies
-| Method | Path | Summary |
-| --- | --- | --- |
-| `GET` | `/api/v1/companies` | Companies visible to the caller (their own, or every company for organization-scoped roles). |
-| `POST` | `/api/v1/companies` |  |
-| `DELETE` | `/api/v1/companies/{id}` |  |
-| `PATCH` | `/api/v1/companies/{id}` |  |
-
 ### Creative resources
 | Method | Path | Summary |
 | --- | --- | --- |
@@ -705,37 +646,22 @@ Generated from `openapi.json`. Request and response schemas are in that file.
 | `POST` | `/api/v1/resources/favorites` |  |
 | `DELETE` | `/api/v1/resources/favorites/{id}` |  |
 | `GET` | `/api/v1/resources/recent` |  |
+| `GET` | `/api/v1/resources/resolve` | Identify the resource behind an official item link. Reads the address only: nothing is fetched or charged |
 | `GET` | `/api/v1/resources/search` | Global search across every authorised integration that supports search |
 | `GET` | `/api/v1/resources/{providerKey}/{id}` | Resource detail with formats, licence, restrictions and estimated credit cost |
 
-### Credits & budgets
+### Credits
 | Method | Path | Summary |
 | --- | --- | --- |
-| `GET` | `/api/v1/budgets` |  |
-| `PUT` | `/api/v1/budgets` |  |
-| `DELETE` | `/api/v1/budgets/{id}` |  |
-| `GET` | `/api/v1/credits/accounts` |  |
-| `PUT` | `/api/v1/credits/accounts` | Create or configure the credit account of an organization / company / department / employee / project |
-| `POST` | `/api/v1/credits/accounts/{id}/adjust` |  |
-| `POST` | `/api/v1/credits/accounts/{id}/allocate` |  |
-| `GET` | `/api/v1/credits/accounts/{id}/transactions` |  |
-| `GET` | `/api/v1/credits/me` | My allocation chain: balances, limits and usage (internal allocations, not provider balances) |
-| `POST` | `/api/v1/credits/requests` | Employee request for additional (temporary) credits — routed to Finance for approval |
-| `POST` | `/api/v1/credits/transfer` |  |
+| `GET` | `/api/v1/credits/me` | My credits (an internal allocation, not the provider balance) |
+| `POST` | `/api/v1/credits/requests` | Ask for more credits — someone who manages credits decides |
+| `GET` | `/api/v1/credits/users/{userId}/transactions` | Credit history of a user account |
 
 ### Dashboards
 | Method | Path | Summary |
 | --- | --- | --- |
 | `GET` | `/api/v1/dashboard/admin` | Administrator dashboard — every figure is computed from database records |
 | `GET` | `/api/v1/dashboard/me` | Personal employee dashboard |
-
-### Departments
-| Method | Path | Summary |
-| --- | --- | --- |
-| `GET` | `/api/v1/departments` |  |
-| `POST` | `/api/v1/departments` |  |
-| `DELETE` | `/api/v1/departments/{id}` |  |
-| `PATCH` | `/api/v1/departments/{id}` |  |
 
 ### Downloads
 | Method | Path | Summary |
@@ -751,11 +677,11 @@ Generated from `openapi.json`. Request and response schemas are in that file.
 | Method | Path | Summary |
 | --- | --- | --- |
 | `GET` | `/api/v1/users` |  |
-| `POST` | `/api/v1/users` |  |
-| `GET` | `/api/v1/users/directory` | Lightweight directory for pickers (project members, managers). Never exposes more than name / title. |
+| `POST` | `/api/v1/users` | Create a user account with its access and credits |
+| `GET` | `/api/v1/users/directory` | Lightweight directory for pickers (seats, approvers). Never exposes more than name / title. |
 | `PATCH` | `/api/v1/users/me/profile` |  |
 | `GET` | `/api/v1/users/{id}` |  |
-| `PATCH` | `/api/v1/users/{id}` |  |
+| `PATCH` | `/api/v1/users/{id}` | Change an account, its access or its credits |
 | `POST` | `/api/v1/users/{id}/reset-2fa` |  |
 | `POST` | `/api/v1/users/{id}/reset-password` |  |
 | `POST` | `/api/v1/users/{id}/status` | Suspend, deactivate or reactivate an employee. Suspension revokes all sessions immediately. |
@@ -774,16 +700,6 @@ Generated from `openapi.json`. Request and response schemas are in that file.
 | `GET` | `/api/v1/notifications` |  |
 | `POST` | `/api/v1/notifications/read-all` |  |
 | `POST` | `/api/v1/notifications/{id}/read` |  |
-
-### Projects
-| Method | Path | Summary |
-| --- | --- | --- |
-| `GET` | `/api/v1/projects` |  |
-| `POST` | `/api/v1/projects` |  |
-| `DELETE` | `/api/v1/projects/{id}` |  |
-| `GET` | `/api/v1/projects/{id}` |  |
-| `PATCH` | `/api/v1/projects/{id}` |  |
-| `PUT` | `/api/v1/projects/{id}/members` |  |
 
 ### Providers & integrations
 | Method | Path | Summary |
@@ -804,8 +720,6 @@ Generated from `openapi.json`. Request and response schemas are in that file.
 | `GET` | `/api/v1/providers/policies` |  |
 | `POST` | `/api/v1/providers/policies` | Publish a new version of a provider usage policy; employees must re-acknowledge before further use |
 | `POST` | `/api/v1/providers/policies/{id}/acknowledge` |  |
-| `GET` | `/api/v1/providers/{key}/access` |  |
-| `PUT` | `/api/v1/providers/{key}/access` | Grant or deny a provider (and optionally restrict AI models) per company, department or employee |
 
 ### Reports
 | Method | Path | Summary |
@@ -815,15 +729,6 @@ Generated from `openapi.json`. Request and response schemas are in that file.
 | `POST` | `/api/v1/reports/schedules` | Schedule a report for e-mail delivery (daily / weekly / monthly) |
 | `DELETE` | `/api/v1/reports/schedules/{id}` |  |
 | `GET` | `/api/v1/reports/{key}` | Run a report (JSON), or export it with ?format=csv|xlsx|pdf |
-
-### Roles & permissions
-| Method | Path | Summary |
-| --- | --- | --- |
-| `GET` | `/api/v1/permissions` |  |
-| `GET` | `/api/v1/roles` | Roles with their permission keys — together with /permissions this is the permission matrix. |
-| `POST` | `/api/v1/roles` |  |
-| `DELETE` | `/api/v1/roles/{id}` |  |
-| `PUT` | `/api/v1/roles/{id}` |  |
 
 ### Subscriptions
 | Method | Path | Summary |
@@ -835,7 +740,7 @@ Generated from `openapi.json`. Request and response schemas are in that file.
 | `DELETE` | `/api/v1/subscriptions/{id}` |  |
 | `GET` | `/api/v1/subscriptions/{id}` |  |
 | `PATCH` | `/api/v1/subscriptions/{id}` |  |
-| `POST` | `/api/v1/subscriptions/{id}/seats` | Assign a licensed seat to an employee (capacity and legal-entity coverage enforced) |
+| `POST` | `/api/v1/subscriptions/{id}/seats` | Assign a licensed seat to an employee (capacity enforced) |
 | `DELETE` | `/api/v1/subscriptions/{id}/seats/{seatId}` |  |
 
 ### System health

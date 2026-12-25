@@ -4,9 +4,8 @@ import { JwtService } from '@nestjs/jwt';
 import { ANY_PERMISSIONS_KEY, EXTENSION_ALLOWED, IS_PUBLIC, PERMISSIONS_KEY } from './decorators';
 import { AuthUser } from './auth-user';
 import { PrismaService } from './prisma.service';
-import { SCOPE_RANK } from './permissions';
+import { ALL_PERMISSION_KEYS, scopeFor } from './permissions';
 import { AuditService } from './audit.service';
-import { RoleScope } from '@prisma/client';
 
 @Injectable()
 export class PrincipalService {
@@ -14,40 +13,28 @@ export class PrincipalService {
 
   /** Loads the live principal from the database. Returns null when the account may not use the application. */
   async load(userId: string, tokenVersion?: number): Promise<AuthUser | null> {
-    const user = await this.prisma.user.findFirst({
-      where: { id: userId, deletedAt: null },
-      include: { roles: { include: { role: { include: { permissions: { include: { permission: true } } } } } } },
-    });
+    const user = await this.prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
     if (!user || user.status !== 'ACTIVE') return null;
     if (tokenVersion !== undefined && user.tokenVersion !== tokenVersion) return null;
-    const permissions = new Set<string>();
-    let scope: RoleScope = 'SELF';
-    for (const ur of user.roles) {
-      if (SCOPE_RANK[ur.role.scope] > SCOPE_RANK[scope]) scope = ur.role.scope;
-      for (const rp of ur.role.permissions) permissions.add(rp.permission.key);
-    }
-    const companyIds =
-      scope === 'ORGANIZATION'
-        ? (await this.prisma.company.findMany({ where: { organizationId: user.organizationId, deletedAt: null }, select: { id: true } })).map((c) => c.id)
-        : [user.companyId];
+    const permissions = new Set<string>(user.isAdmin ? ALL_PERMISSION_KEYS : user.permissions);
+    const companies = await this.prisma.company.findMany({ where: { organizationId: user.organizationId }, select: { id: true } });
     return {
       id: user.id,
       organizationId: user.organizationId,
       companyId: user.companyId,
-      departmentId: user.departmentId,
       email: user.email,
       fullName: user.fullName,
-      roleKeys: user.roles.map((r) => r.role.key),
+      isAdmin: user.isAdmin,
       permissions,
-      scope,
-      companyIds,
+      scope: scopeFor(user.isAdmin, permissions),
+      companyIds: companies.map((c) => c.id),
     };
   }
 }
 
 /**
  * Validates the short-lived access token AND re-checks the account on every request,
- * so suspension / deactivation / role changes take effect immediately.
+ * so suspension / deactivation / permission changes take effect immediately.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {

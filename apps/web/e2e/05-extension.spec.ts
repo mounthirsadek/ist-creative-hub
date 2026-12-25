@@ -48,13 +48,13 @@ test('signs in, opens the item and downloads it', async () => {
   }
   await expect(download).toBeVisible();
   await expect(popup.locator('h1')).toContainText('[MOCK]');
-  await expect(popup.locator('#account')).toContainText(`${emailOf('designer')} · IST Markets`);
+  await expect(popup.locator('#account')).toHaveText(new RegExp(`· ${emailOf('designer')}$`));
   await popup.screenshot({ path: shot('extension-popup.png') });
 
-  // An account whose company has no credits is told exactly which company that is.
+  // An account without credits is told what to do.
   await context.route('**/api/v1/downloads', (r) => r.fulfill({ status: 402, json: { error: { code: 'NO_CREDIT_ALLOCATION', message: 'none' } } }), { times: 1 });
   await download.click();
-  await expect(popup.getByRole('alert')).toContainText('IST Markets has no credits yet');
+  await expect(popup.getByRole('alert')).toContainText('no credits on this account yet');
 
   await download.click();
   await expect(popup.locator('#saved')).toBeVisible();
@@ -71,7 +71,7 @@ test('warns before the same image is counted twice', async () => {
 
 test('explains pages that are not a single image, stays signed in, and signs out', async () => {
   await openPopup('https://www.magnific.com/photos/team');
-  await expect(popup.getByRole('alert')).toContainText(/not the page of a single image/i);
+  await expect(popup.getByRole('alert').filter({ hasText: /not the page of a single image/i })).toBeVisible();
   // Even with no access token left, the stored session continues without asking for a password.
   await worker.evaluate(() => (globalThis as any).chrome.storage.session.remove('access')); // eslint-disable-line @typescript-eslint/no-explicit-any
   await openPopup();

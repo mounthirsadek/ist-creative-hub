@@ -24,6 +24,10 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, '../../'),
   reactStrictMode: true,
   poweredByHeader: false,
+  // Links in older notifications and in browser extension 1.0.1.
+  async redirects() {
+    return [{ source: '/credits', destination: '/employees', permanent: false }];
+  },
   async rewrites() {
     // Same-origin proxy: the browser only ever talks to /api/v1/* on the web origin, which keeps the
     // SameSite=Strict refresh cookie working and avoids CORS entirely.

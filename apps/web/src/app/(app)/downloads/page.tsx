@@ -52,7 +52,6 @@ export default function DownloadsPage() {
     { key: 'title', header: t('downloads.resource'), primary: true, cell: (r) => <span className="block max-w-72 truncate font-medium">{r.resourceTitle}</span> },
     { key: 'provider', header: t('common.provider'), cell: (r) => <ProviderName providerKey={r.providerKey} /> },
     ...(view === 'all' ? [{ key: 'user', header: t('common.employee'), cell: (r: DownloadRequest) => r.userName ?? '—' }] : []),
-    { key: 'project', header: t('common.project'), cell: (r) => r.project?.name ?? '—', hideOnMobile: true },
     { key: 'workflow', header: t('downloads.workflow'), cell: (r) => <Badge tone={r.workflow === 'MANUAL' ? 'info' : 'neutral'}>{te('workflow', r.workflow)}</Badge>, hideOnMobile: true },
     { key: 'credits', header: t('common.credits'), align: 'end', cell: (r) => (r.actualCredits !== null ? r.actualCredits : <span title={t('common.estimated')}>~{r.estimatedCredits}</span>) },
     { key: 'status', header: t('common.status'), cell: (r) => <StatusBadge status={r.status} label={te('downloadStatus', r.status)} /> },
@@ -157,7 +156,6 @@ function DetailDrawer({ id, onClose, isMine, onExecute, executing, onReport, onC
           {d.status === 'PENDING_APPROVAL' ? <Alert tone="warning">{t('downloads.pendingBody')}</Alert> : null}
           <DefList items={[
             { label: t('common.provider'), value: <ProviderName providerKey={d.providerKey} /> },
-            { label: t('common.project'), value: d.project ? `${d.project.name} · ${d.project.code}` : '—' },
             { label: t('downloads.resourceType'), value: d.resourceType ?? '—' },
             { label: t('downloads.fileFormat'), value: d.fileFormat ? `${d.fileFormat.toUpperCase()}${d.fileSizeBytes ? ` · ${formatBytes(d.fileSizeBytes, locale)}` : ''}` : '—' },
             { label: t('downloads.estimatedCredits'), value: <>{d.estimatedCredits} <Badge tone="warning">{t('common.estimated')}</Badge></> },

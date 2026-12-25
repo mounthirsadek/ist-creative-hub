@@ -11,7 +11,6 @@ import { registry } from '../common/metrics';
 import { paged, PageQuery, paging } from '../common/pagination';
 import { PrismaService } from '../common/prisma.service';
 import { RedisService } from '../common/redis.service';
-import { ScopeService } from '../common/scope.service';
 import { loadEnv } from '../config/env';
 import { NotificationsService } from '../notifications/notifications.service';
 import { QueueService } from '../queue/queue.service';
@@ -20,7 +19,6 @@ import { StorageService } from '../storage/storage.service';
 class AuditQuery extends PageQuery {
   @IsOptional() @IsString() @MaxLength(80) action?: string;
   @IsOptional() @IsString() actorId?: string;
-  @IsOptional() @IsString() companyId?: string;
   @IsOptional() @IsString() @MaxLength(60) targetType?: string;
   @IsOptional() @IsString() targetId?: string;
   @IsOptional() @IsEnum(AuditResult) result?: AuditResult;
@@ -31,21 +29,17 @@ class AuditQuery extends PageQuery {
 @ApiTags('Audit logs') @ApiBearerAuth()
 @Controller('audit-logs')
 export class AuditController {
-  constructor(private readonly prisma: PrismaService, private readonly scope: ScopeService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   /** Read-only. There is intentionally no update or delete endpoint; the database also rejects UPDATE/DELETE on this table. */
   @Get() @RequirePermissions('audit.view')
   async list(@CurrentUser() user: AuthUser, @Query() q: AuditQuery) {
-    if (q.companyId) this.scope.assertCompany(user, q.companyId);
     const where: Prisma.AuditLogWhereInput = {
       organizationId: user.organizationId,
-      // Company-scoped auditors only see their own company's events; organization-level events (companyId NULL) need organization scope.
-      ...(user.scope === 'ORGANIZATION' ? (q.companyId ? { companyId: q.companyId } : {}) : { companyId: user.companyId }),
       action: q.action ? { startsWith: q.action } : undefined, actorId: q.actorId, targetType: q.targetType, targetId: q.targetId, result: q.result,
       ...(q.from || q.to ? { createdAt: { gte: q.from ? new Date(q.from) : undefined, lte: q.to ? new Date(q.to) : undefined } } : {}),
       ...(q.q ? { OR: [{ actorEmail: { contains: q.q, mode: 'insensitive' } }, { action: { contains: q.q, mode: 'insensitive' } }, { requestId: q.q }] } : {}),
     };
-    if (user.scope === 'SELF' || user.scope === 'DEPARTMENT') throw new AppError(403, 'FORBIDDEN', 'Company-level scope required');
     const { skip, take } = paging(q);
     const [rows, total] = await Promise.all([this.prisma.auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take }), this.prisma.auditLog.count({ where })]);
     return paged(rows, total, q);
@@ -81,7 +75,7 @@ export class HealthController {
       this.redis.ping(),
       this.storage.health(),
       this.queue.stats().catch(() => null),
-      this.prisma.providerConnection.findMany({ where: { organizationId: user.organizationId, ...(user.scope === 'ORGANIZATION' ? {} : { OR: [{ companyId: user.companyId }, { companyId: null }] }) }, include: { provider: { select: { name: true, key: true } } } }),
+      this.prisma.providerConnection.findMany({ where: { organizationId: user.organizationId }, include: { provider: { select: { name: true, key: true } } } }),
       this.prisma.usageRecord.groupBy({ by: ['providerKey'], where: { organizationId: user.organizationId, type: 'PROVIDER_API_CALL', success: false, occurredAt: { gte: since } }, _count: { _all: true } }),
       this.prisma.generationJob.count({ where: { companyId: { in: user.companyIds }, status: { in: ['QUEUED', 'SUBMITTED', 'PROCESSING'] }, updatedAt: { lt: new Date(Date.now() - 15 * 60_000) } } }),
       this.prisma.generationJob.count({ where: { companyId: { in: user.companyIds }, status: 'FAILED', completedAt: { gte: since } } }),

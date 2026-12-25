@@ -21,14 +21,13 @@ import { AutoForm } from '@/components/ui/auto-form';
 import { Field, Input, Select, Textarea } from '@/components/ui/input';
 import { Alert, EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { Pagination } from '@/components/ui/pagination';
-import { useCompanies } from '@/components/layout/company-context';
-import { openInNewTab, ProviderName, Thumb, useAllProjects, useProviders } from '@/components/shared';
-import { opt, optNullable, req } from '@/lib/zod';
+import { openInNewTab, ProviderName, Thumb, useProviders } from '@/components/shared';
+import { opt, req } from '@/lib/zod';
 import { formatBytes, formatDate } from '@/lib/format';
 
 const KINDS = ['COMPANY_OWNED', 'BRAND_LOGO', 'INTERNAL_MATERIAL', 'AI_OUTPUT', 'PROJECT_FILE', 'LICENSE_CERTIFICATE', 'REFERENCE_IMAGE', 'THIRD_PARTY_SOURCE'];
 const UPLOAD_KINDS = KINDS.filter((k) => k !== 'AI_OUTPUT');
-const editSchema = z.object({ title: req(200), description: opt(2000), projectId: optNullable(), tags: z.string().max(400) });
+const editSchema = z.object({ title: req(200), description: opt(2000), tags: z.string().max(400) });
 const parseTags = (s: string) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 20);
 
 export default function AssetsPage() {
@@ -36,12 +35,9 @@ export default function AssetsPage() {
   const { can } = useAuth();
   const manage = can('assets.manage');
   const table = useTableState({ pageSize: 24 });
-  const { companyId } = useCompanies();
   const [kindParam, setKind] = useUrlParam('kind');
   const kind = kindParam && KINDS.includes(kindParam) ? kindParam : '';
-  const [projectId, setProjectId] = useState('');
-  const projects = useAllProjects(companyId);
-  const query = usePagedQuery<Asset>('/assets', { ...table.params, kind: kind || undefined, companyId: companyId ?? undefined, projectId: projectId || undefined });
+  const query = usePagedQuery<Asset>('/assets', { ...table.params, kind: kind || undefined });
   const invalidate = useInvalidate();
   const [uploading, setUploading] = useState(false);
   const [editing, setEditing] = useState<Asset | null>(null);
@@ -55,7 +51,6 @@ export default function AssetsPage() {
       <Card className="mb-4 flex flex-wrap items-center gap-2 p-3">
         <SearchInput value={table.q} onChange={table.setQ} label={t('assets.search')} />
         <Select aria-label={t('assets.kind')} className="sm:w-56" value={kind} onChange={(e) => { setKind(e.target.value || null); table.resetPage(); }} placeholder={t('assets.allKinds')} options={KINDS.map((k) => ({ value: k, label: te('assetKind', k) }))} data-testid="asset-kind-filter" />
-        <Select aria-label={t('common.project')} className="sm:w-64" value={projectId} onChange={(e) => { setProjectId(e.target.value); table.resetPage(); }} placeholder={t('common.allProjects')} options={projects.options} />
       </Card>
       {query.error ? <Card><ErrorState title={t('common.loadFailed')} message={errorMessage(query.error)} onRetry={() => void query.refetch()} retryLabel={t('common.retry')} /></Card> : query.isLoading ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="aspect-[4/3] w-full rounded-xl" />)}</div>
@@ -96,9 +91,9 @@ export default function AssetsPage() {
         {uploading ? <UploadForm onDone={() => { invalidate('/assets'); setUploading(false); }} onCancel={() => setUploading(false)} /> : null}
       </Dialog>
       <Dialog open={editing !== null} onOpenChange={(o) => { if (!o) setEditing(null); }} title={t('assets.edit')}>
-        {editing ? <AutoForm key={editing.id} schema={editSchema} columns={1} defaultValues={{ title: editing.title, description: editing.description ?? '', projectId: editing.projectId ?? '', tags: editing.tags.join(', ') }} onCancel={() => setEditing(null)}
-          fields={[{ name: 'title', label: t('assets.title'), required: true }, { name: 'description', label: t('common.description'), type: 'textarea' }, { name: 'projectId', label: t('common.project'), type: 'select', options: projects.options, emptyOption: t('common.noProject') }, { name: 'tags', label: t('assets.tags'), hint: t('assets.tagsHint') }]}
-          onSubmit={async (v) => { await api.patch(`/assets/${editing.id}`, { title: v.title, description: v.description ?? '', projectId: v.projectId, tags: parseTags(v.tags) }); invalidate('/assets'); setEditing(null); }} /> : null}
+        {editing ? <AutoForm key={editing.id} schema={editSchema} columns={1} defaultValues={{ title: editing.title, description: editing.description ?? '', tags: editing.tags.join(', ') }} onCancel={() => setEditing(null)}
+          fields={[{ name: 'title', label: t('assets.title'), required: true }, { name: 'description', label: t('common.description'), type: 'textarea' }, { name: 'tags', label: t('assets.tags'), hint: t('assets.tagsHint') }]}
+          onSubmit={async (v) => { await api.patch(`/assets/${editing.id}`, { title: v.title, description: v.description ?? '', tags: parseTags(v.tags) }); invalidate('/assets'); setEditing(null); }} /> : null}
       </Dialog>
       <ConfirmDialog open={deleting !== null} onOpenChange={(o) => { if (!o) setDeleting(null); }} title={t('assets.deleteTitle', { name: deleting?.title ?? '' })} description={t('assets.deleteBody')} destructive confirmLabel={t('common.delete')} loading={remove.isPending} onConfirm={() => { if (deleting) remove.mutate(deleting.id); }} />
     </>
@@ -108,16 +103,12 @@ export default function AssetsPage() {
 function UploadForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const { t, te, locale } = useI18n();
   const uid = useId();
-  const { companies, companyId } = useCompanies();
-  const [company, setCompany] = useState(companyId ?? '');
-  const projects = useAllProjects(company || undefined);
   const providers = useProviders();
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [kind, setKind] = useState('COMPANY_OWNED');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [projectId, setProjectId] = useState('');
   const [tags, setTags] = useState('');
   const [providerKey, setProviderKey] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -129,7 +120,7 @@ function UploadForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
     if (!file) { setError(t('assets.fileRequired')); return; }
     if (!title.trim()) { setError(t('validation.required')); return; }
     if (sourceUrl && !/^https:\/\/\S+$/.test(sourceUrl)) { setError(t('validation.httpsUrl')); return; }
-    if (thirdParty && (!providerKey || !projectId)) { setError(t('assets.thirdPartyRequired')); return; }
+    if (thirdParty && (!providerKey || !sourceUrl)) { setError(t('assets.thirdPartyRequired')); return; }
     setBusy(true);
     setError(null);
     try {
@@ -138,8 +129,6 @@ function UploadForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
       form.append('kind', kind);
       form.append('title', title.trim());
       if (description.trim()) form.append('description', description.trim());
-      if (company) form.append('companyId', company);
-      if (projectId) form.append('projectId', projectId);
       if (parseTags(tags).length) form.append('tags', parseTags(tags).join(','));
       if (providerKey) form.append('providerKey', providerKey);
       if (sourceUrl) form.append('sourceUrl', sourceUrl);
@@ -161,8 +150,6 @@ function UploadForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id={`${uid}-title`} label={t('assets.title')} required><Input id={`${uid}-title`} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} data-testid="asset-title" /></Field>
         <Field id={`${uid}-kind`} label={t('assets.kind')} required><Select id={`${uid}-kind`} value={kind} onChange={(e) => setKind(e.target.value)} options={UPLOAD_KINDS.map((k) => ({ value: k, label: te('assetKind', k) }))} /></Field>
-        {companies.length > 1 ? <Field id={`${uid}-co`} label={t('common.company')}><Select id={`${uid}-co`} value={company} onChange={(e) => { setCompany(e.target.value); setProjectId(''); }} placeholder={t('assets.myCompany')} options={companies.map((c) => ({ value: c.id, label: c.name }))} /></Field> : null}
-        <Field id={`${uid}-project`} label={t('common.project')} required={thirdParty}><Select id={`${uid}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)} placeholder={t('common.noProject')} options={projects.options} /></Field>
         <Field id={`${uid}-tags`} label={t('assets.tags')} hint={t('assets.tagsHint')} className="sm:col-span-2"><Input id={`${uid}-tags`} value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
         <Field id={`${uid}-desc`} label={t('common.description')} className="sm:col-span-2"><Textarea id={`${uid}-desc`} rows={2} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
       </div>
@@ -171,7 +158,7 @@ function UploadForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
           <p className="text-sm leading-6 text-fg">{t('assets.thirdPartyNote')}</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id={`${uid}-prov`} label={t('common.provider')} required><Select id={`${uid}-prov`} value={providerKey} onChange={(e) => setProviderKey(e.target.value)} placeholder={t('providers.select')} options={(providers.data ?? []).map((p) => ({ value: p.key, label: p.name }))} /></Field>
-            <Field id={`${uid}-src`} label={t('licenses.sourceUrl')}><Input id={`${uid}-src`} type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://" /></Field>
+            <Field id={`${uid}-src`} label={t('licenses.sourceUrl')} required><Input id={`${uid}-src`} type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://" /></Field>
           </div>
         </div>
       ) : null}

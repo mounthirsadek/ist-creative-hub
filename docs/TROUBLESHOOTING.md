@@ -35,7 +35,7 @@ error carries a `requestId`; search the API logs for it.
 | `DISCONNECTED` | Network failure or timeout to the provider. Check egress/firewall for `api.magnific.com` |
 | `409 DISCLOSURE_REQUIRED` when enabling | Tick the disclosure/licence confirmation (wizard step 9) after Legal has confirmed |
 | `409 MOCK_DISABLED` | Mock connections need `ALLOW_MOCK_PROVIDERS=true` (not for production) |
-| `403 MODEL_NOT_ALLOWED` | The model is not enabled on the connection or not allowed by the access grant |
+| `403 MODEL_NOT_ALLOWED` | The model is not enabled on the connection or its AI switch is off in the user account |
 | A live model fails with a 4xx from the provider | Endpoint mappings for unverified models must be checked against the current provider documentation before enabling them |
 
 ## Downloads and jobs
@@ -43,9 +43,9 @@ error carries a `requestId`; search the API logs for it.
 | --- | --- |
 | `428 POLICY_ACK_REQUIRED` | The employee has not accepted the current policy |
 | `403 NO_LICENSED_SEAT` | Assign an Envato seat |
-| `402 INSUFFICIENT_CREDITS` | The message names the level that is short; allocate or transfer credits |
-| `402 NO_CREDIT_ALLOCATION` | Nobody in the employee's chain has a credit account; create one |
-| `400 PROJECT_REQUIRED` | A project is mandatory (Settings) |
+| `402 INSUFFICIENT_CREDITS` | Raise the credits: Users → open the user → Edit |
+| `402 NO_CREDIT_ALLOCATION` | The user has no credits yet: Users → open the user → Edit |
+| `403 PROVIDER_NOT_PERMITTED` | The service is switched off in the user account |
 | `400 IDEMPOTENCY_KEY_REQUIRED` | API clients must send an `Idempotency-Key` header |
 | Job stays `QUEUED` | Worker not running or Redis unreachable: `docker compose logs worker`; queue depth is on System health |
 | Job stays `PROCESSING` | The provider is slow or the webhook cannot reach the hub; polling continues. Jobs without progress are failed by the recovery task and their credits released |

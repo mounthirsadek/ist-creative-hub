@@ -3,7 +3,7 @@ import { NAV, canAccessRoute, canAll, canAny, filterNav, findNavItem, homeFor } 
 
 const keys = (perms: readonly string[]) => filterNav(perms).flatMap((g) => g.items.map((i) => i.key));
 
-const EMPLOYEE = ['resources.search', 'downloads.request', 'projects.view', 'assets.view', 'subscriptions.view', 'providers.freepik.access'];
+const EMPLOYEE = ['resources.search', 'downloads.request', 'assets.view', 'subscriptions.view', 'providers.freepik.access'];
 const DESIGNER = [...EMPLOYEE, 'downloads.execute', 'ai.generate_image', 'ai.upscale', 'providers.magnific.access', 'licenses.view'];
 const ALL = [...new Set(NAV.flatMap((g) => g.items.flatMap((i) => i.anyOf)))];
 
@@ -14,8 +14,8 @@ describe('navigation filtering', () => {
 
   it('hides administration from employees and designers', () => {
     const employee = keys(EMPLOYEE);
-    expect(employee).toEqual(expect.arrayContaining(['dashboard', 'resources', 'projects', 'favorites', 'downloads', 'assets', 'providers']));
-    for (const hidden of ['aiWorkspace', 'companies', 'employees', 'roles', 'integrations', 'auditLogs', 'systemHealth', 'reports', 'financialAnalytics', 'credits']) expect(employee).not.toContain(hidden);
+    expect(employee).toEqual(expect.arrayContaining(['dashboard', 'resources', 'favorites', 'downloads', 'assets', 'providers']));
+    for (const hidden of ['aiWorkspace', 'employees', 'integrations', 'auditLogs', 'systemHealth', 'reports', 'financialAnalytics']) expect(employee).not.toContain(hidden);
     const designer = keys(DESIGNER);
     expect(designer).toContain('aiWorkspace');
     expect(designer).toContain('licenses');
@@ -74,5 +74,9 @@ describe('route guards', () => {
     const items = NAV.flatMap((g) => g.items);
     expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
     expect(new Set(items.map((i) => i.href)).size).toBe(items.length);
+  });
+
+  it('has no company, department, project or role pages', () => {
+    for (const path of ['/companies', '/departments', '/projects', '/roles', '/credits']) expect(findNavItem(path)).toBeUndefined();
   });
 });

@@ -1,5 +1,8 @@
 # Project requirements — IST Creative Hub
 
+> **Changed in 1.2.0 at the owner's request:** the multi-company model, departments, projects, roles, provider grants and budgets described
+> below (F4, F6, F11 and assumption 1) were removed. Access, credits and limits are set on each user account. See `ADMIN-GUIDE.md`.
+
 ## 1. Purpose
 IST Creative Hub is an internal enterprise platform that gives employees of IST Group, IST Markets, IST Real Estate and
 IST Securities one governed place to use the company's creative subscriptions, licensed digital assets and AI creative

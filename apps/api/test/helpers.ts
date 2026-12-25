@@ -23,46 +23,46 @@ export async function resetDb() {
 
 export type Fixture = Awaited<ReturnType<typeof seedFixture>>;
 
-/** Two companies with their own staff, mock API connections, a manual Envato connection and a credit hierarchy. */
+const CREATIVE = ['subscriptions.view', 'resources.search', 'downloads.request', 'downloads.execute', 'assets.view', 'licenses.view', 'providers.envato_elements.access', 'providers.freepik.access', 'providers.magnific.access'];
+export const ACCESS = {
+  finance: ['subscriptions.view', 'subscriptions.view_costs', 'credits.manage', 'credits.view', 'approvals.decide', 'reports.view', 'reports.export', 'reports.financial', 'employees.view', 'licenses.view', 'dashboard.admin', 'downloads.view_all', 'ai.view_all'],
+  auditor: ['subscriptions.view', 'subscriptions.view_costs', 'credits.view', 'reports.view', 'reports.export', 'reports.financial', 'licenses.view', 'assets.view', 'employees.view', 'audit.view', 'downloads.view_all', 'ai.view_all', 'dashboard.admin'],
+  /** Manages ordinary accounts, but not credits, settings or administrators. */
+  hr: [...CREATIVE, 'employees.view', 'employees.manage'],
+  manager: [...CREATIVE, 'approvals.decide', 'downloads.view_all', 'ai.view_all', 'ai.generate_image', 'ai.upscale', 'credits.view', 'reports.view', 'reports.export', 'employees.view', 'assets.manage', 'licenses.manage'],
+  designer: [...CREATIVE, 'ai.generate_image', 'ai.upscale', 'assets.manage'],
+  /** May search and ask for downloads; every download needs a decision. */
+  requester: ['subscriptions.view', 'resources.search', 'downloads.request', 'assets.view', 'providers.envato_elements.access', 'providers.freepik.access'],
+};
+
+/** One administrator, staff with different access, mock API connections, a manual Envato connection and credits per person. */
 export async function seedFixture() {
   await resetDb();
-  const { organization, companies, roles } = await bootstrapOrganization(prisma, { name: 'Test Org', companies: ['Alpha Co', 'Beta Co'] });
-  const [alpha, beta] = companies;
+  const { organization, company } = await bootstrapOrganization(prisma, { name: 'Test Org' });
   const passwordHash = await argon2.hash(PASSWORD, { type: argon2.argon2id, memoryCost: 8192, timeCost: 1, parallelism: 1 });
-  const alphaDesign = await prisma.department.create({ data: { companyId: alpha.id, name: 'Design', code: 'DSN' } });
-  const alphaSales = await prisma.department.create({ data: { companyId: alpha.id, name: 'Sales', code: 'SLS' } });
-  const betaDesign = await prisma.department.create({ data: { companyId: beta.id, name: 'Design', code: 'DSN' } });
   let n = 0;
-  const mk = (email: string, role: string, companyId: string, departmentId: string | null) =>
-    prisma.user.create({ data: { organizationId: organization.id, companyId, departmentId, employeeId: `T-${++n}`, fullName: email.split('@')[0], email, passwordHash, roles: { create: { roleId: roles.get(role)! } } } });
+  const mk = (email: string, permissions: string[] | 'admin') =>
+    prisma.user.create({ data: { organizationId: organization.id, companyId: company.id, employeeId: `T-${++n}`, fullName: email.split('@')[0], email, passwordHash, isAdmin: permissions === 'admin', permissions: permissions === 'admin' ? [] : permissions } });
   const users = {
-    admin: await mk('admin@test.local', 'super_admin', alpha.id, null),
-    finance: await mk('finance@test.local', 'finance_manager', alpha.id, null),
-    auditor: await mk('auditor@test.local', 'auditor', alpha.id, null),
-    alphaAdmin: await mk('alpha.admin@test.local', 'company_admin', alpha.id, null),
-    manager: await mk('manager@test.local', 'department_manager', alpha.id, alphaDesign.id),
-    designer: await mk('designer@test.local', 'graphic_designer', alpha.id, alphaDesign.id),
-    designer2: await mk('designer2@test.local', 'graphic_designer', alpha.id, alphaDesign.id),
-    seller: await mk('seller@test.local', 'employee', alpha.id, alphaSales.id),
-    betaAdmin: await mk('beta.admin@test.local', 'company_admin', beta.id, null),
-    betaDesigner: await mk('beta.designer@test.local', 'graphic_designer', beta.id, betaDesign.id),
+    admin: await mk('admin@test.local', 'admin'),
+    finance: await mk('finance@test.local', ACCESS.finance),
+    auditor: await mk('auditor@test.local', ACCESS.auditor),
+    hr: await mk('hr@test.local', ACCESS.hr),
+    manager: await mk('manager@test.local', ACCESS.manager),
+    designer: await mk('designer@test.local', ACCESS.designer),
+    designer2: await mk('designer2@test.local', ACCESS.designer),
+    seller: await mk('seller@test.local', ACCESS.requester),
   };
   const providers = new Map((await prisma.provider.findMany()).map((p) => [p.key, p]));
   const conn = (key: string, mode: 'MOCK' | 'MANUAL') =>
     prisma.providerConnection.create({ data: { organizationId: organization.id, providerId: providers.get(key)!.id, name: `${key} ${mode}`, mode, status: mode === 'MANUAL' ? 'MANUAL_WORKFLOW' : 'CONNECTED', enabled: true, wizardStep: 10, creditRules: key === 'freepik' ? { download: { default: 5 } } : {} } });
   const connections = { envato: await conn('envato_elements', 'MANUAL'), freepik: await conn('freepik', 'MOCK'), magnific: await conn('magnific', 'MOCK') };
-  await prisma.providerAccess.createMany({ data: [...providers.values()].flatMap((p) => [alpha, beta].map((c) => ({ providerId: p.id, companyId: c.id }))) });
   // Policies are acknowledged up-front for most users; the policy test removes one acknowledgement explicitly.
   const policies = await prisma.providerPolicy.findMany();
   await prisma.policyAcknowledgement.createMany({ data: Object.values(users).flatMap((u) => policies.map((p) => ({ userId: u.id, policyId: p.id }))) });
-  const account = async (ownerType: 'ORGANIZATION' | 'COMPANY' | 'DEPARTMENT' | 'USER', ownerId: string, balance: number) => prisma.creditAccount.create({ data: { organizationId: organization.id, ownerType, ownerId, balance } });
-  const accounts = {
-    org: await account('ORGANIZATION', organization.id, 100_000), alpha: await account('COMPANY', alpha.id, 50_000), alphaDesign: await account('DEPARTMENT', alphaDesign.id, 10_000),
-    designer: await account('USER', users.designer.id, 1_000), beta: await account('COMPANY', beta.id, 5_000),
-  };
-  const alphaProject = await prisma.project.create({ data: { companyId: alpha.id, departmentId: alphaDesign.id, code: 'A-1', name: 'Alpha Campaign', members: { create: [{ userId: users.designer.id }, { userId: users.designer2.id }] } } });
-  const betaProject = await prisma.project.create({ data: { companyId: beta.id, departmentId: betaDesign.id, code: 'B-1', name: 'Beta Campaign', members: { create: [{ userId: users.betaDesigner.id }] } } });
-  return { organization, alpha, beta, departments: { alphaDesign, alphaSales, betaDesign }, users, roles, providers, connections, accounts, alphaProject, betaProject };
+  const account = (ownerId: string, balance: number) => prisma.creditAccount.create({ data: { organizationId: organization.id, ownerType: 'USER', ownerId, balance } });
+  const accounts = { designer: await account(users.designer.id, 1_000), designer2: await account(users.designer2.id, 1_000), manager: await account(users.manager.id, 500), seller: await account(users.seller.id, 100) };
+  return { organization, company, users, providers, connections, accounts };
 }
 
 export async function createApp(): Promise<INestApplication> {

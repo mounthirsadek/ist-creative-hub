@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { redact } from './audit.service';
 import { CryptoService } from './crypto.service';
-import { ALL_PERMISSION_KEYS, DEFAULT_ROLES, PERMISSIONS } from './permissions';
+import { ALL_PERMISSION_KEYS, PERMISSIONS, scopeFor } from './permissions';
 import { resetEnvCache } from '../config/env';
 import { detectFileType } from '../storage/storage.service';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -53,21 +53,14 @@ describe('audit redaction', () => {
 });
 
 describe('permission catalogue', () => {
-  it('has unique keys and every default role only references catalogued permissions', () => {
+  it('has unique keys', () => {
     expect(new Set(ALL_PERMISSION_KEYS).size).toBe(PERMISSIONS.length);
-    for (const r of DEFAULT_ROLES) for (const p of r.permissions) expect(ALL_PERMISSION_KEYS).toContain(p);
   });
-  it('ships the eleven predefined roles with least privilege for ordinary employees', () => {
-    expect(DEFAULT_ROLES.map((r) => r.key).sort()).toEqual(['auditor', 'company_admin', 'department_manager', 'employee', 'finance_manager', 'graphic_designer', 'it_admin', 'marketing_specialist', 'super_admin', 'video_editor', 'web_developer']);
-    const employee = DEFAULT_ROLES.find((r) => r.key === 'employee')!;
-    expect(employee.scope).toBe('SELF');
-    expect(employee.permissions).not.toContain('downloads.execute');
-    expect(employee.permissions.some((p) => p.startsWith('ai.'))).toBe(false);
-    const auditor = DEFAULT_ROLES.find((r) => r.key === 'auditor')!;
-    expect(auditor.permissions.every((p) => /view|export|financial|dashboard/.test(p))).toBe(true);
-    const company = DEFAULT_ROLES.find((r) => r.key === 'company_admin')!;
-    expect(company.permissions).not.toContain('roles.manage');
-    expect(company.permissions).not.toContain('settings.manage');
+  it('limits an account to its own records unless it is an administrator or holds a permission about others', () => {
+    expect(scopeFor(false, new Set(['resources.search', 'downloads.execute', 'assets.view', 'licenses.view']))).toBe('SELF');
+    expect(scopeFor(false, new Set(['downloads.view_all']))).toBe('ORGANIZATION');
+    expect(scopeFor(false, new Set(['employees.manage']))).toBe('ORGANIZATION');
+    expect(scopeFor(true, new Set())).toBe('ORGANIZATION');
   });
 });
 
@@ -89,15 +82,15 @@ describe('upload content validation (magic bytes)', () => {
 });
 
 describe('approval rule matching', () => {
-  const rule = (over: object) => ({ companyId: null, departmentId: null, userId: null, providerKey: null, subscriptionId: null, resourceType: null, projectId: null, minCreditCost: null, minMonthlyCredits: null, ...over }) as any;
-  const ctx = { organizationId: 'o', companyId: 'c1', departmentId: 'd1', userId: 'u1', providerKey: 'magnific', resourceType: 'TEXT_TO_IMAGE', creditCost: 50, monthlyCredits: 900 };
+  const rule = (over: object) => ({ userId: null, providerKey: null, subscriptionId: null, resourceType: null, minCreditCost: null, minMonthlyCredits: null, ...over }) as any;
+  const ctx = { organizationId: 'o', companyId: 'c1', userId: 'u1', providerKey: 'magnific', resourceType: 'TEXT_TO_IMAGE', creditCost: 50, monthlyCredits: 900 };
   it('treats null as a wildcard and requires every specified condition', () => {
     expect(ApprovalsService.matches(rule({}), ctx)).toBe(true);
-    expect(ApprovalsService.matches(rule({ companyId: 'c1', providerKey: 'magnific' }), ctx)).toBe(true);
-    expect(ApprovalsService.matches(rule({ companyId: 'c2' }), ctx)).toBe(false);
+    expect(ApprovalsService.matches(rule({ userId: 'u1', providerKey: 'magnific' }), ctx)).toBe(true);
+    expect(ApprovalsService.matches(rule({ userId: 'u2' }), ctx)).toBe(false);
     expect(ApprovalsService.matches(rule({ minCreditCost: 50 }), ctx)).toBe(true);
     expect(ApprovalsService.matches(rule({ minCreditCost: 51 }), ctx)).toBe(false);
     expect(ApprovalsService.matches(rule({ minMonthlyCredits: 1000 }), ctx)).toBe(false);
-    expect(ApprovalsService.matches(rule({ projectId: 'p1' }), ctx)).toBe(false);
+    expect(ApprovalsService.matches(rule({ providerKey: 'freepik' }), ctx)).toBe(false);
   });
 });

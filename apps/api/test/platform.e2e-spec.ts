@@ -9,20 +9,20 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 describe('Subscriptions, assets, licences, reports and platform security', () => {
   let app: INestApplication;
   let fx: Fixture;
-  let admin: Client, finance: Client, designer: Client, manager: Client, alphaAdmin: Client, betaAdmin: Client, auditor: Client;
+  let admin: Client, finance: Client, designer: Client, manager: Client, seller: Client, designer2: Client, auditor: Client;
   const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
-  const subBody = (over: object = {}) => ({ providerKey: 'envato_elements', companyId: fx.alpha.id, name: 'Envato Teams', type: 'Teams', accountOwner: 'licences@test.local', billingPeriod: 'ANNUAL', purchasePrice: 1200, currency: 'USD', startDate: day(-300), expirationDate: day(6.5), seatsTotal: 2, ...over });
+  const subBody = (over: object = {}) => ({ providerKey: 'envato_elements', name: 'Envato Teams', type: 'Teams', accountOwner: 'licences@test.local', billingPeriod: 'ANNUAL', purchasePrice: 1200, currency: 'USD', startDate: day(-300), expirationDate: day(6.5), seatsTotal: 2, ...over });
 
   beforeAll(async () => {
     fx = await seedFixture();
     app = await createApp();
-    [admin, finance, designer, manager, alphaAdmin, betaAdmin, auditor] = await Promise.all(['admin', 'finance', 'designer', 'manager', 'alpha.admin', 'beta.admin', 'auditor'].map((u) => Client.login(app, `${u}@test.local`)));
+    [admin, finance, designer, manager, seller, designer2, auditor] = await Promise.all(['admin', 'finance', 'designer', 'manager', 'seller', 'designer2', 'auditor'].map((u) => Client.login(app, `${u}@test.local`)));
   });
   afterAll(() => closeApp(app));
 
   describe('subscriptions', () => {
     let subId: string;
-    it('creates a subscription and hides cost fields from roles without the cost permission', async () => {
+    it('creates a subscription and hides cost fields from accounts without the cost permission', async () => {
       const res = await admin.post('/subscriptions', subBody());
       expect(res.status).toBe(201);
       subId = res.body.id;
@@ -35,11 +35,8 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       expect((await designer.get('/subscriptions/insights')).status).toBe(403);
     });
 
-    it('validates dates and rejects other companies\' subscriptions for company admins', async () => {
+    it('validates dates', async () => {
       expect((await admin.post('/subscriptions', subBody({ expirationDate: day(-400) }))).status).toBe(400);
-      expect([403, 404]).toContain((await betaAdmin.post('/subscriptions', subBody())).status);
-      expect((await betaAdmin.get(`/subscriptions/${subId}`)).status).toBe(404);
-      expect((await betaAdmin.post(`/subscriptions/${subId}/seats`, { userId: fx.users.betaDesigner.id })).status).toBe(404);
     });
 
     it('never assigns more seats than licensed, even with concurrent requests', async () => {
@@ -50,18 +47,9 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       expect(await prisma.subscriptionSeat.count({ where: { subscriptionId: subId, releasedAt: null } })).toBe(2);
     });
 
-    it('does not share seats across legal entities unless the licence coverage is recorded and confirmed', async () => {
-      await prisma.subscription.update({ where: { id: subId }, data: { seatsTotal: 5 } });
-      const notCovered = await admin.post(`/subscriptions/${subId}/seats`, { userId: fx.users.betaDesigner.id });
-      expect(notCovered.status).toBe(409);
-      expect(notCovered.body.error.code).toBe('COMPANY_NOT_COVERED');
-      await admin.patch(`/subscriptions/${subId}`, subBody({ seatsTotal: 5, coveredCompanyIds: [fx.beta.id] }));
-      const notConfirmed = await admin.post(`/subscriptions/${subId}/seats`, { userId: fx.users.betaDesigner.id });
-      expect(notConfirmed.body.error.code).toBe('MULTI_ENTITY_NOT_CONFIRMED');
-      await admin.patch(`/subscriptions/${subId}`, subBody({ seatsTotal: 5, coveredCompanyIds: [fx.beta.id], multiEntityLicenseConfirmed: true }));
-      expect((await admin.post(`/subscriptions/${subId}/seats`, { userId: fx.users.betaDesigner.id })).status).toBe(201);
-      // Regression: price (Decimal) changes must be written to the audit trail.
-      expect(await prisma.auditLog.count({ where: { action: 'subscription.updated', targetId: subId } })).toBe(2);
+    it('writes price changes to the audit trail', async () => {
+      expect((await admin.patch(`/subscriptions/${subId}`, subBody({ seatsTotal: 5 }))).status).toBe(200);
+      expect(await prisma.auditLog.count({ where: { action: 'subscription.updated', targetId: subId } })).toBe(1);
     });
 
     it('sends each expiry reminder once per threshold (30/15/7/3/1 days)', async () => {
@@ -76,10 +64,9 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       const later = new Date(Date.now() + 4.2 * 86_400_000);
       expect(await svc.sendExpiryReminders(later)).toBeGreaterThan(0);
       expect(await svc.sendExpiryReminders(later)).toBe(0);
-      // Recipients are limited to people who manage subscriptions for that company.
+      // Recipients are limited to people who manage subscriptions.
       const recipients = new Set((await prisma.notification.findMany({ where: { type: 'subscription.expiring' } })).map((n) => n.userId));
       expect(recipients.has(fx.users.designer.id)).toBe(false);
-      expect(recipients.has(fx.users.betaAdmin.id)).toBe(false);
       expect(recipients.has(fx.users.admin.id)).toBe(true);
     });
 
@@ -87,9 +74,9 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       const res = await finance.get('/subscriptions/insights');
       expect(res.status).toBe(200);
       const row = res.body.subscriptions.find((s: any) => s.id === subId);
-      expect(row.seatsAssigned).toBe(3);
-      expect(row.seatsUnassigned).toBe(2);
-      expect(row.seatsIdle60d).toBe(3);
+      expect(row.seatsAssigned).toBe(2);
+      expect(row.seatsUnassigned).toBe(3);
+      expect(row.seatsIdle60d).toBe(2);
       expect(row.monthlyCost).toBe(100);
     });
 
@@ -100,7 +87,7 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       expect(await prisma.subscription.count()).toBe(before);
       const approval = await prisma.approvalRequest.findFirstOrThrow({ where: { type: 'SUBSCRIPTION_PURCHASE' } });
       expect(approval.status).toBe('PENDING');
-      // A department manager lacks subscriptions.manage and therefore cannot decide a purchase.
+      // The manager lacks subscriptions.manage and therefore cannot decide a purchase.
       expect([403, 404]).toContain((await manager.post(`/approvals/${approval.id}/decision`, { decision: 'APPROVED' })).status);
     });
   });
@@ -139,38 +126,39 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       expect(traversal.status).toBe(201);
       const row = await prisma.asset.findUniqueOrThrow({ where: { id: traversal.body.id } });
       expect(row.storageKey).not.toContain('..');
-      expect(row.storageKey.startsWith(`companies/${fx.alpha.id}/assets/`)).toBe(true);
+      expect(row.storageKey.startsWith(`companies/${fx.company.id}/assets/`)).toBe(true);
     });
 
-    it('keeps assets inside the company and blocks unrestricted third-party source storage', async () => {
-      expect((await betaAdmin.get(`/assets/${assetId}/download`)).status).toBe(404);
-      const list = await betaAdmin.get('/assets?pageSize=100');
-      expect(list.body.data.map((a: any) => a.id)).not.toContain(assetId);
-      expect([403, 404]).toContain((await upload(designer, { kind: 'BRAND_LOGO', title: 'Planted', companyId: fx.beta.id }, PNG, 'p.png')).status);
-      const source = await upload(designer, { kind: 'THIRD_PARTY_SOURCE', title: 'Stock source', providerKey: 'freepik', projectId: fx.alphaProject.id }, PNG, 'stock.png');
+    it('shares brand files, keeps personal files private and blocks unrestricted third-party source storage', async () => {
+      const own = await upload(designer, { kind: 'PROJECT_FILE', title: 'Draft' }, PNG, 'draft.png');
+      const list = await designer2.get('/assets?pageSize=100');
+      expect(list.body.data.map((a: any) => a.id)).toContain(assetId);
+      expect(list.body.data.map((a: any) => a.id)).not.toContain(own.body.id);
+      expect((await designer2.get(`/assets/${own.body.id}/download`)).status).toBe(404);
+      expect((await manager.get(`/assets/${own.body.id}/download`)).status).toBe(200);
+      const source = await upload(designer, { kind: 'THIRD_PARTY_SOURCE', title: 'Stock source', providerKey: 'freepik', sourceUrl: 'https://www.freepik.com/x' }, PNG, 'stock.png');
       expect(source.status).toBe(403);
       expect(source.body.error.code).toBe('SOURCE_STORAGE_NOT_PERMITTED');
     });
 
     it('registers, scopes and audits licence records', async () => {
-      const body = { companyId: fx.alpha.id, projectId: fx.alphaProject.id, providerKey: 'envato_elements', licenseHolder: 'Alpha Co', resourceId: 'XYZ9876', resourceTitle: 'Brochure template', licenseType: 'Envato Elements — single end use', licenseDate: day(0), sourceUrl: 'https://elements.envato.com/brochure-template-XYZ9876' };
+      const body = { providerKey: 'envato_elements', licenseHolder: 'Alpha Co', resourceId: 'XYZ9876', resourceTitle: 'Brochure template', licenseType: 'Envato Elements — single end use', licenseDate: day(0), sourceUrl: 'https://elements.envato.com/brochure-template-XYZ9876' };
       expect((await designer.post('/licenses', body)).status).toBe(403);
       const res = await manager.post('/licenses', body);
       expect(res.status).toBe(201);
       expect((await manager.post('/licenses', { ...body, sourceUrl: 'javascript:alert(1)' })).status).toBe(400);
-      expect([403, 404]).toContain((await manager.post('/licenses', { ...body, companyId: fx.beta.id })).status);
-      expect((await betaAdmin.get(`/licenses/${res.body.id}`)).status).toBe(404);
+      expect((await designer.get(`/licenses/${res.body.id}`)).status).toBe(404);
       expect((await auditor.get(`/licenses/${res.body.id}`)).status).toBe(200);
       expect(await prisma.auditLog.count({ where: { targetType: 'AssetLicense', targetId: res.body.id } })).toBeGreaterThan(0);
     });
   });
 
   describe('reports and exports', () => {
-    it('lists thirteen reports and enforces the financial permission', async () => {
+    it('lists ten reports and enforces the financial permission', async () => {
       const list = await manager.get('/reports');
       expect(list.status).toBe(200);
       const all = await admin.get('/reports');
-      expect((all.body.reports ?? all.body).length).toBe(13);
+      expect((all.body.reports ?? all.body).length).toBe(10);
       expect((await manager.get('/reports/subscription-cost')).status).toBe(403);
       expect((await finance.get('/reports/subscription-cost')).status).toBe(200);
       expect((await finance.get('/reports/does-not-exist')).status).toBe(404);
@@ -178,22 +166,18 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
     });
 
     it('scopes report data to the caller and discloses simulated data', async () => {
-      await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-900', resourceType: 'photo', projectId: fx.alphaProject.id }, { 'Idempotency-Key': 'report-dl-000001' });
-      const org = await finance.get('/reports/company-usage');
+      await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-900', resourceType: 'photo' }, { 'Idempotency-Key': 'report-dl-000001' });
+      const org = await finance.get('/reports/employee-usage');
       expect(org.body.rows.length).toBeGreaterThan(0);
       expect(org.body.notes.join(' ')).toMatch(/DEMONSTRATION DATA/);
       expect(org.body.notes.join(' ')).toMatch(/estimate/i);
-      const real = await finance.get('/reports/company-usage?dataMode=real');
+      const real = await finance.get('/reports/employee-usage?dataMode=real');
       expect(real.body.rows.reduce((a: number, r: any) => a + (r.downloads ?? 0), 0)).toBe(0);
-      const beta = await betaAdmin.get('/reports/employee-usage');
-      expect(beta.status).toBe(200);
-      expect(JSON.stringify(beta.body.rows)).not.toContain('designer@test.local');
-      expect(beta.body.rows.every((r: any) => r.credits === 0 || r.credits === undefined || r.company !== 'Alpha Co')).toBe(true);
-      expect((await betaAdmin.get(`/reports/employee-usage?companyId=${fx.alpha.id}`)).status).toBe(404);
+      expect((await seller.get('/reports/employee-usage')).status).toBe(403);
+      expect((await finance.get('/reports/company-usage')).status).toBe(404);
     });
 
     it('exports CSV, Excel and PDF, neutralising spreadsheet formulas', async () => {
-      await prisma.project.update({ where: { id: fx.alphaProject.id }, data: { name: '=HYPERLINK("http://evil","x")' } });
       await prisma.user.update({ where: { id: fx.users.designer.id }, data: { fullName: '=cmd|\' /C calc\'!A0' } });
       const csv = await finance.get('/reports/employee-usage?format=csv');
       expect(csv.status).toBe(200);
@@ -239,7 +223,7 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       const providers = app.get(ProvidersService);
       const calls: string[] = [];
       (providers as any).fetchImpl = async (url: URL) => { calls.push(String(url)); return new Response(JSON.stringify({ message: 'invalid key' }), { status: 401 }); };
-      const created = await admin.post('/providers/connections', { providerKey: 'magnific', mode: 'LIVE', name: 'Magnific production', companyId: fx.beta.id });
+      const created = await admin.post('/providers/connections', { providerKey: 'magnific', mode: 'LIVE', name: 'Magnific production' });
       expect(created.status).toBe(201);
       expect(created.body.status).toBe('CONFIGURATION_REQUIRED');
       const id = created.body.id;
@@ -261,9 +245,6 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       const rec = await finance.post(`/providers/connections/${id}/reconcile`, { balance: 12000, note: 'From provider dashboard' });
       expect(rec.status).toBe(200);
       (providers as any).fetchImpl = undefined;
-      // A company-scoped connection is invisible to another company's admin (integrations.manage is company-scoped for them).
-      const alphaView = await alphaAdmin.get('/providers/connections');
-      expect(JSON.stringify(alphaView.body)).not.toContain('Magnific production');
     });
 
     it('refuses mock connections when the environment forbids them', async () => {
@@ -310,7 +291,7 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       const res = await admin.get("/users/'%20OR%201=1--");
       expect(res.status).toBe(404);
       expect(JSON.stringify(res.body)).not.toMatch(/prisma|SELECT|stack|at Object/i);
-      const big = await admin.post('/companies', { name: 'x'.repeat(2_000_000) });
+      const big = await admin.post('/users', { fullName: 'x'.repeat(2_000_000) });
       expect([400, 413]).toContain(big.status);
       const injection = await admin.get('/users?sort=passwordHash&q=%27%3B%20DROP%20TABLE%20users%3B--');
       expect(injection.status).toBeLessThan(500);
@@ -318,13 +299,10 @@ describe('Subscriptions, assets, licences, reports and platform security', () =>
       expect(await prisma.user.count()).toBeGreaterThan(5);
     });
 
-    it('audit logs are readable by auditors, scoped for company admins and cannot be altered through the API', async () => {
+    it('audit logs are readable by auditors and cannot be altered through the API', async () => {
       const all = await auditor.get('/audit-logs?pageSize=100');
       expect(all.status).toBe(200);
       expect(all.body.data.length).toBeGreaterThan(5);
-      const company = await betaAdmin.get('/audit-logs?pageSize=100');
-      expect(company.status).toBe(200);
-      expect(company.body.data.every((r: any) => r.companyId === fx.beta.id)).toBe(true);
       const id = all.body.data[0].id;
       for (const res of [await admin.delete(`/audit-logs/${id}`), await admin.patch(`/audit-logs/${id}`, { action: 'x' }), await admin.put(`/audit-logs/${id}`, { action: 'x' })]) expect(res.status).toBe(404);
       expect((await designer.get('/audit-logs')).status).toBe(403);

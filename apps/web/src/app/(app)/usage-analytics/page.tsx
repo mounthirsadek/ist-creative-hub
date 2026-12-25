@@ -8,7 +8,6 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader, StatCard } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
 import { ErrorState, Skeleton } from '@/components/ui/feedback';
-import { useCompanies } from '@/components/layout/company-context';
 import { ReportChart, ReportNotes, ReportTable, useReport } from '@/components/report-view';
 import type { ReportResult } from '@/lib/types';
 import type { ApiError } from '@/lib/api';
@@ -26,24 +25,21 @@ function Panel({ title, hint, q, table }: { title: string; hint?: string; q: { d
 
 export default function UsageAnalyticsPage() {
   const { t, locale } = useI18n();
-  const { companyId } = useCompanies();
   const [days, setDays] = useState('30');
   const [dataMode, setDataMode] = useState('all');
   const [range] = useState(() => Date.now());
-  const params = { from: new Date(range - Number(days) * 86_400_000).toISOString(), to: new Date(range).toISOString(), companyId: companyId ?? undefined, dataMode: dataMode === 'all' ? undefined : dataMode, compare: 'true' };
+  const params = { from: new Date(range - Number(days) * 86_400_000).toISOString(), to: new Date(range).toISOString(), dataMode: dataMode === 'all' ? undefined : dataMode, compare: 'true' };
   const trend = useReport('credit-consumption', params);
-  const departments = useReport('department-usage', params);
   const employees = useReport('employee-usage', params);
-  const companies = useReport('company-usage', params);
   const ai = useReport('ai-generation', params);
   const performance = useReport('provider-performance', params);
-  const s = departments.data?.summary;
+  const s = employees.data?.summary;
   const delta = (k: string) => {
-    const d = departments.data?.comparison?.deltaPct[k];
+    const d = employees.data?.comparison?.deltaPct[k];
     return d === null || d === undefined ? t('reports.noPrevious') : `${d > 0 ? '+' : ''}${formatNumber(d, locale, { maximumFractionDigits: 1 })}% ${t('reports.vsPrevious')}`;
   };
   const num = (k: string) => (s && typeof s[k] === 'number' ? formatNumber(s[k] as number, locale) : '—');
-  const notes = [...new Set([...(trend.data?.notes ?? []), ...(departments.data?.notes ?? [])])];
+  const notes = [...new Set([...(trend.data?.notes ?? []), ...(employees.data?.notes ?? [])])];
 
   return (
     <>
@@ -62,11 +58,9 @@ export default function UsageAnalyticsPage() {
       </div>
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel title={t('analytics.creditsOverTime')} hint={t('analytics.creditsOverTimeHint')} q={trend} />
-        <Panel title={t('dashboard.topDepartments')} hint={t('dashboard.creditsByDepartment')} q={departments} />
-        <Panel title={t('analytics.companyShare')} hint={t('analytics.companyShareHint')} q={companies} />
         <Panel title={t('analytics.aiByModel')} hint={t('analytics.aiByModelHint')} q={ai} />
         <Panel title={t('analytics.providerPerformance')} q={performance} table />
-        <Panel title={t('dashboard.topEmployees')} hint={t('dashboard.creditsByEmployee')} q={employees} table />
+        <Panel title={t('dashboard.topEmployees')} hint={t('dashboard.creditsByEmployee')} q={employees} />
       </div>
     </>
   );

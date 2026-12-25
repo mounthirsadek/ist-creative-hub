@@ -6,7 +6,7 @@ export const DEMO_DOMAIN = process.env.E2E_DEMO_DOMAIN ?? 'demo.ist.local';
 /** The password you passed as SEED_PASSWORD when seeding the demo data. There is deliberately no built-in default. */
 export const DEMO_PASSWORD = process.env.E2E_DEMO_PASSWORD ?? '';
 if (!DEMO_PASSWORD) throw new Error('Set E2E_DEMO_PASSWORD to the SEED_PASSWORD used for `pnpm db:seed` before running the end-to-end tests.');
-export type DemoUser = 'admin' | 'finance' | 'it' | 'auditor' | 'markets.admin' | 'manager' | 'designer' | 'video' | 'marketer' | 'employee' | 're.designer';
+export type DemoUser = 'admin' | 'finance' | 'it' | 'auditor' | 'manager' | 'designer' | 'video' | 'marketer' | 'employee';
 export const emailOf = (user: DemoUser) => process.env[`E2E_${user.replace(/\W/g, '_').toUpperCase()}_EMAIL`] ?? `${user}@${DEMO_DOMAIN}`;
 
 export const SCREENSHOT_DIR = process.env.E2E_SCREENSHOT_DIR ?? path.resolve(__dirname, '../../../docs/screenshots');

@@ -40,21 +40,21 @@ ThemeForest/CodeCanyon/etc. and does **not** grant access to Elements items; the
 1. **Seat management** — an administrator records the subscription and assigns each seat to one named employee.
 2. **URL submission** — the employee pastes the official item URL. Only `https://elements.envato.com/<name>-<ITEMID>`
    is accepted (exact host match, https only); the URL is canonicalised.
-3. **Entitlement checks** — role permission, company/department/employee access grant, acknowledged usage policy, an
-   active assigned seat, project assignment, duplicate detection, download limits.
+3. **Entitlement checks** — permission on the user account, acknowledged usage policy, an
+   active assigned seat, duplicate detection, download limits.
 4. **Approval** — when a rule requires it, or always for employees who may only *request*.
 5. **Official link** — after approval the hub shows the official link; the employee signs in **with their own seat** and
    downloads on Envato's site.
 6. **Employee-reported download** — the employee confirms the download; the hub creates the **licence record** (holder,
-   item, licence type, date, project, source URL, optional certificate upload) and closes the request.
+   item, licence type, date, source URL, optional certificate upload) and closes the request.
 7. **Renewal monitoring** — reminders 30/15/7/3/1 days before expiry; idle-seat detection.
 
 Explicitly not implemented: automated downloads, shared logins, cookie or session reuse, CAPTCHA handling, storing the
 Envato password, mirroring source files.
 
 **Before go-live:** confirm with Envato which plan is held (Individual, Teams, Enterprise) and whether its licence covers
-use by more than one legal entity. Until that is confirmed in writing, keep each subscription assigned to one company
-(the hub blocks cross-company seats unless coverage is recorded and explicitly confirmed).
+use by more than one legal entity. Until that is confirmed in writing, assign its seats only to people of the entity that
+holds it: the hub has no company records and cannot check this.
 
 ## 3. Freepik and Magnific — official API
 **Finding:** Freepik rebranded its platform to Magnific; the former Freepik API is now the Magnific API. One API key
@@ -136,7 +136,7 @@ audited with the administrator's name and time.
 | Step | What happens | API |
 | --- | --- | --- |
 | 1 | Choose provider | `GET /providers/connections/options` |
-| 2 | Choose mode (live API / manual workflow / mock), scope (organisation or one company), name | `POST /providers/connections` |
+| 2 | Choose mode (live API / manual workflow / mock), name | `POST /providers/connections` |
 | 3 | Enter credentials (write-only) | `PUT /providers/connections/{id}/credentials` |
 | 4 | Verify the connection | `POST /providers/connections/{id}/verify` |
 | 5 | Review detected capabilities | response of step 4 |

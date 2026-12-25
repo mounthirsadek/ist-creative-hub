@@ -10,18 +10,18 @@ sites from the build environment.
 | --- | --- |
 | No shared credentials | Provider API keys stay on the server. Envato Elements is used only through each employee's own seat on the official site. The hub stores no Envato passwords, cookies or sessions |
 | No unauthorised automation | No scraping, headless browsing, cookie reuse or CAPTCHA handling exists in the code base. Envato has no HTTP client at all |
-| Named, traceable use | Every download and AI job records employee, company, department, project, provider, resource, time and credits |
-| Licence evidence | A licence record is created for each completed download: provider, resource id and URL, licence type, holder (company), date, project, restrictions, optional certificate file |
+| Named, traceable use | Every download and AI job records employee, provider, resource, time and credits |
+| Licence evidence | A licence record is created for each completed download: provider, resource id and URL, licence type, holder (setting *Licence holder*), date, restrictions, optional certificate file |
 | One download = one licensed use | Provider files are not cached for reuse. A second employee needing the same item triggers a new provider download (and charge). Duplicate detection warns the *same* employee before paying twice |
 | No redistribution library | Third-party **source files are not stored** by default. The asset library holds the organisation's own work, AI outputs, brand assets and licence documents. Storing a provider source file requires an administrator to record that the licence permits it (`sourceAssetStorage` on the connection) |
-| Entity boundaries | Subscriptions belong to one company. Seats and connections are shared across companies only when "covered companies" is recorded **and** the multi-entity licence confirmation is ticked |
+| Entity boundaries | The hub has no company records. Assign a seat only to people of the legal entity the plan covers; written multi-entity coverage is recorded in the licensing restrictions of the subscription |
 | Informed users | Each provider has a versioned usage policy that employees must acknowledge before first use and again after every change; acknowledgements are stored with time and IP address |
 | Audit | Append-only audit log of access, approvals, configuration and exports |
 
 ## Provider notes
 ### Envato Elements
-- Licences are registered **per end use (project)** while the subscription is active; the hub asks for the project on
-  every request and reminds the employee to register the project licence on Envato when downloading.
+- Licences are registered **per end use (project)** while the subscription is active; the hub asks what the item is for
+  on every request and reminds the employee to register the project licence on Envato when downloading.
 - Seats are personal. Sharing a login is a breach of terms — the hub's seat model and policy text make that explicit.
 - Whether one subscription may serve several legal entities depends on the plan (Individual / Teams / Enterprise).
   **Decision required:** obtain written confirmation from Envato before ticking the multi-entity confirmation.
@@ -42,9 +42,9 @@ sites from the build environment.
 ## Records and reports
 | Need | Where |
 | --- | --- |
-| Proof of licence for an asset used in a campaign | Assets & Compliance → Licences (filter by project) |
+| Proof of licence for an asset used in a campaign | Assets & Compliance → Licences |
 | Downloads without a licence record, expired licences, missing certificates | Report *License compliance* |
-| Who downloaded what, when, for which project | Report *Downloads*; Audit log |
+| Who downloaded what, when, and why | Report *Downloads*; Audit log |
 | Who acknowledged which policy version | Audit log (`policy.acknowledged`); `policy_acknowledgements` table |
 | Seats held by leavers or unused seats | Subscriptions → Insights; report *Unused subscriptions* |
 

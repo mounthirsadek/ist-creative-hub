@@ -39,11 +39,12 @@ describe('Authentication & sessions', () => {
     expect(a.body.error.code).toBe(b.body.error.code);
   });
 
-  it('exposes profile, roles and effective permissions on /auth/me without secrets', async () => {
+  it('exposes profile and effective permissions on /auth/me without secrets', async () => {
     const c = await Client.login(app, 'designer@test.local');
     const me = await c.get('/auth/me');
     expect(me.status).toBe(200);
-    expect(me.body.roles).toEqual(['graphic_designer']);
+    expect(me.body.isAdmin).toBe(false);
+    expect(me.body.company.name).toBe('Test Org');
     expect(me.body.permissions).toContain('ai.generate_image');
     expect(me.body.permissions).not.toContain('employees.manage');
     expect(JSON.stringify(me.body)).not.toMatch(/passwordHash|twoFactorSecret|recoveryCode/);
@@ -140,15 +141,15 @@ describe('Authentication & sessions', () => {
 
   it('revokes access immediately when an employee is suspended, and restores it on reactivation', async () => {
     const admin = await Client.login(app, 'admin@test.local');
-    const victim = await Client.login(app, 'beta.designer@test.local');
+    const victim = await Client.login(app, 'designer2@test.local');
     expect((await victim.get('/auth/me')).status).toBe(200);
-    const suspend = await admin.post(`/users/${fx.users.betaDesigner.id}/status`, { status: 'SUSPENDED', reason: 'Security review' });
+    const suspend = await admin.post(`/users/${fx.users.designer2.id}/status`, { status: 'SUSPENDED', reason: 'Security review' });
     expect(suspend.status).toBeLessThan(300);
     expect((await victim.get('/auth/me')).status).toBe(401); // existing access token is dead at once
     expect((await raw(app).post('/api/v1/auth/refresh').set(webHeaders).set('Cookie', victim.cookie)).status).toBe(401);
-    expect((await login('beta.designer@test.local', PASSWORD)).status).toBe(403);
-    await admin.post(`/users/${fx.users.betaDesigner.id}/status`, { status: 'ACTIVE', reason: 'Review complete' });
-    expect((await login('beta.designer@test.local', PASSWORD)).status).toBe(200);
+    expect((await login('designer2@test.local', PASSWORD)).status).toBe(403);
+    await admin.post(`/users/${fx.users.designer2.id}/status`, { status: 'ACTIVE', reason: 'Review complete' });
+    expect((await login('designer2@test.local', PASSWORD)).status).toBe(200);
   });
 
   it('rejects forged and tampered tokens', async () => {
@@ -178,7 +179,7 @@ describe('Authentication & sessions', () => {
       expect((await get('/auth/me', token)).status).toBe(200);
       expect((await get('/providers', token)).status).toBe(200);
       expect((await get('/downloads', token)).status).toBe(200);
-      for (const path of ['/users', '/audit-logs', '/companies', '/roles', '/credits/accounts', '/assets', '/resources/search?term=a'])
+      for (const path of ['/users', '/audit-logs', '/credits/me', '/assets', '/resources/search?term=a'])
         expect([path, (await get(path, token)).status]).toEqual([path, 403]);
       expect((await raw(app).post('/api/v1/auth/password/change').set('Authorization', `Bearer ${token}`).send({ currentPassword: PASSWORD, newPassword: 'Another-Passw0rd!' })).status).toBe(403);
     });

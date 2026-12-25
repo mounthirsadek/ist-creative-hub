@@ -46,19 +46,18 @@ docker compose run --rm \
   -e ADMIN_EMAIL=you@yourcompany.example -e ADMIN_NAME="Your Name" -e ADMIN_PASSWORD='<12+ chars, mixed>' \
   api create-admin
 ```
-This creates the organisation (IST Group), the four companies (override with `ORG_NAME`, `ORG_COMPANIES`), the
-permission catalogue, the eleven roles, the provider catalogue with usage policies, and one Super Administrator.
-It is safe to re-run. Sign in, enable two-factor authentication, then create a second Super Administrator.
+This creates the organisation (IST Group; override with `ORG_NAME`), the provider catalogue with usage policies, and one administrator
+with 1,000 starting credits.
+It is safe to re-run. Sign in, enable two-factor authentication, then create a second administrator.
 
 **Do not run `db:seed` in production** — it creates demonstration users, mock connections and sample usage.
 
 ## 5. Go-live configuration (in the application)
 1. Administration → Settings: credit value, currencies, reminder days, Slack/Teams webhook, branding.
-2. Management → Companies / Departments / Employees (or let people in through SSO after creating their records).
+2. People & subscriptions → Users: create each person with their access and credits (SSO sign-in works once the record exists).
 3. Administration → Integrations: connect providers with the wizard (`PROVIDER-INTEGRATIONS.md` §5 and §7).
 4. Management → Subscriptions: enter plans, seats, renewal dates.
-5. Credits & Budgets: allocate credits per company → department → employee; set budgets.
-6. Approvals: review the rules (which downloads / jobs need approval, and by whom).
+5. Approvals: review the rules (which downloads / jobs need approval, and by whom).
 
 ## 6. Coolify
 You need two DNS names pointing at the server, e.g. `creative.example.com` (app) and `files.creative.example.com` (file

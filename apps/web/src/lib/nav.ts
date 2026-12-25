@@ -30,7 +30,6 @@ export const NAV: NavGroup[] = [
   {
     key: 'more',
     items: [
-      { key: 'projects', href: '/projects', icon: 'FolderKanban', anyOf: ['projects.view'] },
       { key: 'favorites', href: '/favorites', icon: 'Heart', anyOf: ['resources.search'] },
       { key: 'assets', href: '/assets', icon: 'Images', anyOf: ['assets.view'] },
       { key: 'licenses', href: '/licenses', icon: 'FileBadge', anyOf: ['licenses.view', 'licenses.manage'] },
@@ -43,12 +42,8 @@ export const NAV: NavGroup[] = [
   {
     key: 'management',
     items: [
-      { key: 'companies', href: '/companies', icon: 'Building2', anyOf: ['companies.manage'] },
-      { key: 'departments', href: '/departments', icon: 'Network', anyOf: ['departments.manage'] },
       { key: 'employees', href: '/employees', icon: 'Users', anyOf: ['employees.view', 'employees.manage'] },
-      { key: 'roles', href: '/roles', icon: 'ShieldCheck', anyOf: ['roles.manage'] },
       { key: 'subscriptions', href: '/subscriptions', icon: 'CreditCard', anyOf: ['subscriptions.view'] },
-      { key: 'credits', href: '/credits', icon: 'Coins', anyOf: ['credits.view', 'credits.manage', 'budgets.manage'] },
     ],
   },
   {
@@ -102,7 +97,7 @@ export function canAccessRoute(pathname: string, perms: PermissionSet, nav: NavG
   return !item || canAny(perms, item.anyOf);
 }
 
-/** Where a user lands after signing in: straight to finding images, or the dashboard for roles that do not search. */
+/** Where a user lands after signing in: straight to finding images, or the dashboard for people who do not search. */
 export function homeFor(perms: PermissionSet): string {
   return canAny(perms, ['resources.search']) ? '/resources' : '/dashboard';
 }

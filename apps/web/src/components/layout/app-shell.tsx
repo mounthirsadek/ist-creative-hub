@@ -13,7 +13,6 @@ import type { Paged } from '@/lib/api';
 import { createPersistentStore, usePersistentStore } from '@/lib/store';
 import { Drawer } from '@/components/ui/dialog';
 import { cn } from '@/lib/cn';
-import { CompanyProvider } from './company-context';
 import { SidebarHeader, SidebarNav } from './sidebar';
 import { Topbar } from './topbar';
 import { Forbidden, Splash } from './status-pages';
@@ -61,7 +60,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const ready = status === 'authenticated' && !!user && !user.mustChangePassword;
   const notifications = useApiQuery<Paged<Notification> & { unread: number }>(ready ? '/notifications' : null, { pageSize: 1, unread: 'true' }, { refetchInterval: 60_000, staleTime: 20_000 });
-  const inbox = useApiQuery<Paged<unknown>>(ready && can('approvals.decide') && user?.scope !== 'SELF' ? '/approvals' : null, { view: 'inbox', status: 'PENDING', pageSize: 1 }, { refetchInterval: 60_000, staleTime: 20_000 });
+  const inbox = useApiQuery<Paged<unknown>>(ready && can('approvals.decide') ? '/approvals' : null, { view: 'inbox', status: 'PENDING', pageSize: 1 }, { refetchInterval: 60_000, staleTime: 20_000 });
 
   if (!ready) return <Splash />;
   const allowed = canAccessRoute(pathname, permissions);
@@ -69,7 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const toDecide = inbox.data?.meta.total ?? 0;
 
   return (
-    <CompanyProvider>
+    <>
       <a href="#main-content" className="sr-only z-[200] rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-fg focus:not-sr-only focus:fixed focus:start-3 focus:top-3">
         {t('nav.skipToContent')}
       </a>
@@ -105,6 +104,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </footer>
         </div>
       </div>
-    </CompanyProvider>
+    </>
   );
 }

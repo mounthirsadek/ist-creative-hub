@@ -13,11 +13,10 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Alert, ErrorState, SkeletonRows } from '@/components/ui/feedback';
 import { Field, Select, Textarea } from '@/components/ui/input';
-import { DefList, ExternalLink, ProviderName, Thumb, useMyProjects, useProviders } from '@/components/shared';
+import { DefList, ExternalLink, ProviderName, Thumb, useProviders } from '@/components/shared';
 import { DownloadOutcome, useDownloadRequest } from '@/components/download-flow';
 import { usePolicyAck } from '@/components/policy-ack';
 
-const LAST_PROJECT = 'ich.last-project';
 
 export interface ResourceRef { providerKey: string; id: string; type?: string | null; title: string; previewUrl?: string | null; sourceUrl?: string | null }
 
@@ -38,12 +37,7 @@ function Body({ resource }: { resource: ResourceRef }) {
   const detail = useApiQuery<ResourceDetail>(`/resources/${encodeURIComponent(resource.providerKey)}/${encodeURIComponent(resource.id)}`, { type: resource.type ?? undefined });
   const providers = useProviders();
   const provider = providers.data?.find((p) => p.key === resource.providerKey);
-  const projects = useMyProjects();
   const { requestAck } = usePolicyAck();
-  const [chosenProject, setProjectId] = useState<string | null>(null);
-  // The last project used is offered again: most people download several images for the same one.
-  const [lastProject] = useState(() => { try { return localStorage.getItem(LAST_PROJECT) ?? ''; } catch { return ''; } });
-  const projectId = chosenProject ?? (projects.options.some((o) => o.value === lastProject) ? lastProject : '');
   const [format, setFormat] = useState('');
   const [justification, setJustification] = useState('');
   const dl = useDownloadRequest();
@@ -76,8 +70,7 @@ function Body({ resource }: { resource: ResourceRef }) {
       const ok = await requestAck(provider.pendingPolicies, provider.name);
       if (!ok) return;
     }
-    try { localStorage.setItem(LAST_PROJECT, projectId); } catch { /* storage may be blocked */ }
-    await dl.submit({ providerKey: d.providerKey, resourceId: d.id, resourceType: d.type, fileFormat: format || undefined, projectId: projectId || undefined, justification: justification.trim() || undefined });
+    await dl.submit({ providerKey: d.providerKey, resourceId: d.id, resourceType: d.type, fileFormat: format || undefined, justification: justification.trim() || undefined });
   };
 
   return (
@@ -97,9 +90,6 @@ function Body({ resource }: { resource: ResourceRef }) {
       ) : canRequest ? (
         <section className="space-y-4" aria-label={t('resources.requestSection')}>
           {!canExecute ? <Alert tone="info">{t('resources.approvalNote')}</Alert> : null}
-          <Field id={`${uid}-project`} label={t('common.project')}>
-            <Select id={`${uid}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)} options={projects.options} placeholder={t('common.noProject')} data-testid="download-project" />
-          </Field>
           {d.formats && d.formats.length > 1 ? (
             <Field id={`${uid}-format`} label={t('resources.format')}>
               <Select id={`${uid}-format`} value={format} onChange={(e) => setFormat(e.target.value)} options={d.formats.map((f) => ({ value: f, label: f.toUpperCase() }))} placeholder={t('resources.defaultFormat')} />
@@ -113,7 +103,7 @@ function Body({ resource }: { resource: ResourceRef }) {
           {dl.error ? (
             <Alert tone="danger">
               {dl.error}
-              {dl.errorCode && ['NO_CREDIT_ALLOCATION', 'INSUFFICIENT_CREDITS'].includes(dl.errorCode) && can('credits.manage') ? <Link href="/credits?tab=accounts&add=1" className="mt-1 block font-semibold underline" data-testid="add-credits-link">{t('credits.addCredits')}</Link> : null}
+              {dl.errorCode && ['NO_CREDIT_ALLOCATION', 'INSUFFICIENT_CREDITS'].includes(dl.errorCode) && can('credits.manage') ? <Link href="/employees" className="mt-1 block font-semibold underline" data-testid="add-credits-link">{t('credits.addCredits')}</Link> : null}
             </Alert>
           ) : null}
           <p className="text-[13px] text-muted">{t('resources.estimatedCost')}: <span data-testid="estimated-credits" className="text-fg">{t('common.nCredits', { n: d.estimatedCredits })} <Badge tone="warning">{t('common.estimated')}</Badge></span>{d.license.attributionRequired === true ? <> · {t('resources.attributionRequired')}</> : null}</p>

@@ -14,7 +14,7 @@ implemented, how to operate it, and what remains the operator's responsibility.
 | Two-factor | TOTP (RFC 6238) with single-use, hashed recovery codes; the TOTP secret is encrypted at rest; administrators can reset a user's 2FA (audited) |
 | SSO | OpenID Connect authorisation-code flow with PKCE, `state` and `nonce`; ID token signature, issuer and audience verified against the provider's JWKS; verified e-mail required; domain allow-list; **no automatic account creation** |
 | Sessions | 15-minute access token held in memory by the browser; refresh token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie scoped to `/api/v1/auth`, stored hashed, rotated on every use; reuse of a rotated token revokes the whole family |
-| Revocation | Suspension, deactivation, password change/reset, role change and "sign out everywhere" bump `tokenVersion` and revoke refresh tokens — outstanding access tokens stop working on the next request because the principal is reloaded from the database every time |
+| Revocation | Suspension, deactivation, password change/reset, access change and "sign out everywhere" bump `tokenVersion` and revoke refresh tokens — outstanding access tokens stop working on the next request because the principal is reloaded from the database every time |
 
 Microsoft Entra ID and Google Workspace are used through the generic OIDC client (`OIDC_ISSUER`); one identity provider
 per deployment. SAML is not implemented.
@@ -22,17 +22,16 @@ per deployment. SAML is not implemented.
 ## 2. Authorisation
 - Deny by default: a global guard requires a valid token on every route unless it is explicitly public
   (`/auth/login`, `/auth/refresh`, OIDC endpoints, health probes).
-- 38 permissions; every protected handler declares the permissions it needs and the guard checks them **on the server**.
+- 32 permissions; every protected handler declares the permissions it needs and the guard checks them **on the server**.
   The web app hides what a user cannot do, but that is presentation only.
-- **Tenant isolation**: each role has a scope (organisation, company, department, self). Services build their queries
-  from the caller's scope; a record outside it is answered with `404`, never `403`, so identifiers cannot be probed.
-- Provider use needs four things: role permission, an access grant for the user/department/company, an enabled
-  connection reachable from the user's company, and acknowledgement of the current usage policy.
+- **Own records only**: an employee sees their own downloads, AI jobs and credits. Seeing other people's needs an administrator account or a
+  management permission. Queries are built from that rule; a record outside it is answered with `404`, never `403`, so identifiers cannot be probed.
+- Provider use needs three things: the permission on the user account, an enabled connection, and acknowledgement of the current usage policy.
 - Sensitive subscription fields are stripped for callers without `subscriptions.view_costs`.
-- Privilege escalation guards: an administrator can only grant roles no broader than their own scope and permissions,
-  and cannot modify employees who hold wider access (`ROLE_ESCALATION`); nobody can change their own roles or their own
-  account status. Keep at least two Super Administrators — the application does not stop the only one from being
-  deactivated by another Super Administrator; recovery is the `create-admin` CLI.
+- Privilege escalation guards: only administrators create administrators; anyone else can only grant permissions they hold,
+  and cannot modify accounts with wider access (`PERMISSION_ESCALATION`); nobody can change their own access or their own
+  account status. Keep at least two administrators — the application does not stop the only one from being
+  deactivated by another administrator; recovery is the `create-admin` CLI.
 
 ## 3. Secrets
 | Secret | Where it lives |
@@ -110,8 +109,8 @@ database level. Read access needs `audit.view`; there is no API to change or del
   or Envato credentials or cookies; files come from the official API through the hub.
 - It gets its own session. The refresh token rotates, reuse revokes the session, and it is kept in the extension's private storage, which web
   pages cannot read. Suspending an employee or changing their password ends it like any other session.
-- The API refuses extension sessions on every route not marked `@AllowExtension()`, whatever the employee's role: profile, provider list, policy
-  acknowledgement, project list, link and item lookup, and their downloads.
+- The API refuses extension sessions on every route not marked `@AllowExtension()`, whatever the employee's access: profile, provider list, policy
+  acknowledgement, link and item lookup, and their downloads.
 - Permissions requested: the hub's address, `activeTab` (address of the page, only when the icon is clicked), `downloads`, `storage`,
   `contextMenus`. It has no content scripts.
 - Accounts that sign in only through corporate SSO have no password, so they cannot use the extension yet.

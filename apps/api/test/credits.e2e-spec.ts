@@ -14,21 +14,20 @@ describe('Credit accounting', () => {
   afterAll(() => closeApp(app));
 
   const input = (amount: number, ref: string) => ({
-    organizationId: fx.organization.id, companyId: fx.alpha.id, departmentId: fx.departments.alphaDesign.id, userId: fx.users.designer.id, projectId: null,
+    organizationId: fx.organization.id, userId: fx.users.designer.id,
     amount, providerKey: 'magnific', referenceType: 'Test', referenceId: ref,
   });
   const acct = (id: string) => prisma.creditAccount.findUniqueOrThrow({ where: { id } });
 
-  it('reserves along the whole hierarchy and settles the actual cost', async () => {
+  it('reserves on the user account and settles the actual cost', async () => {
     const g = await credits.reserve(input(100, 'r1'));
     expect(g).toBeTruthy();
-    for (const id of [fx.accounts.designer.id, fx.accounts.alphaDesign.id, fx.accounts.alpha.id, fx.accounts.org.id]) expect((await acct(id)).reserved).toBe(100);
-    expect((await acct(fx.accounts.beta.id)).reserved).toBe(0); // other company untouched
+    expect((await acct(fx.accounts.designer.id)).reserved).toBe(100);
+    expect((await acct(fx.accounts.seller.id)).reserved).toBe(0); // other people untouched
     await credits.settle(g, 80, { confirmed: false });
     const a = await acct(fx.accounts.designer.id);
     expect(a.balance).toBe(920);
     expect(a.reserved).toBe(0);
-    expect((await acct(fx.accounts.org.id)).balance).toBe(100_000 - 80);
     const settlement = await prisma.creditTransaction.findFirstOrThrow({ where: { groupId: g!, type: 'SETTLEMENT', accountId: fx.accounts.designer.id } });
     expect(settlement.amount).toBe(-80);
     expect(settlement.isEstimate).toBe(true); // not provider-confirmed → stays flagged as an estimate
@@ -63,36 +62,22 @@ describe('Credit accounting', () => {
     const a = await acct(fx.accounts.designer.id);
     expect(a.reserved).toBe(200);
     expect(a.balance).toBe(200);
-    // Parent levels carry exactly the same reservations — nothing leaked from the 20 rejected attempts.
-    expect((await acct(fx.accounts.alphaDesign.id)).reserved).toBe(200);
     await Promise.all(ok.map((r) => credits.release((r as PromiseFulfilledResult<string>).value)));
     expect((await acct(fx.accounts.designer.id)).reserved).toBe(0);
-    expect((await acct(fx.accounts.org.id)).reserved).toBe(0);
   });
 
-  it('enforces a daily limit atomically under concurrency', async () => {
-    await prisma.creditAccount.update({ where: { id: fx.accounts.designer.id }, data: { balance: 10_000, dailyLimit: 0 } });
-    const usedToday = await credits.usedSince(fx.accounts.designer.id, CreditsService.startOfDay());
-    await prisma.creditAccount.update({ where: { id: fx.accounts.designer.id }, data: { dailyLimit: usedToday + 50 } });
-    const results = await Promise.allSettled(Array.from({ length: 12 }, (_, i) => credits.reserve(input(10, `d${i}`))));
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(5);
-    expect((results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason.code).toBe('DAILY_LIMIT_REACHED');
-    await prisma.creditAccount.update({ where: { id: fx.accounts.designer.id }, data: { dailyLimit: null } });
+  it('ignores balances left over from the former company level', async () => {
+    await prisma.creditAccount.update({ where: { id: fx.accounts.designer.id }, data: { balance: 5 } });
+    await prisma.creditAccount.create({ data: { organizationId: fx.organization.id, ownerType: 'COMPANY', ownerId: fx.company.id, balance: 10_000 } });
+    await expect(credits.reserve(input(10, 'p1'))).rejects.toMatchObject({ code: 'INSUFFICIENT_CREDITS', details: { available: 5, required: 10 } });
   });
 
-  it('blocks spending when a parent level is exhausted even if the employee has balance', async () => {
-    const dept = await acct(fx.accounts.alphaDesign.id);
-    await prisma.creditAccount.update({ where: { id: dept.id }, data: { balance: dept.reserved + 5 } });
-    await expect(credits.reserve(input(10, 'p1'))).rejects.toMatchObject({ code: 'INSUFFICIENT_CREDITS', details: { level: 'DEPARTMENT' } });
-    await prisma.creditAccount.update({ where: { id: dept.id }, data: { balance: 10_000 } });
-  });
-
-  it('refuses spending when no allocation exists at any level', async () => {
-    await expect(credits.reserve({ ...input(1, 'n1'), organizationId: 'org-x', companyId: 'no-company', departmentId: null, userId: 'no-user' })).rejects.toMatchObject({ code: 'NO_CREDIT_ALLOCATION' });
+  it('refuses spending when the account has no credits yet', async () => {
+    await expect(credits.reserve({ ...input(1, 'n1'), userId: fx.users.auditor.id })).rejects.toMatchObject({ code: 'NO_CREDIT_ALLOCATION' });
   });
 
   it('expires only the unused part of a temporary allocation', async () => {
-    const a = await prisma.creditAccount.create({ data: { organizationId: fx.organization.id, ownerType: 'USER', ownerId: fx.users.designer2.id, balance: 0 } });
+    const a = await prisma.creditAccount.update({ where: { id: fx.accounts.designer2.id }, data: { balance: 0 } });
     await credits.allocate(a.id, 100, fx.users.admin.id, 'Campaign burst', { expiresAt: new Date(Date.now() + 60_000) });
     const g = await credits.reserve({ ...input(30, 't1'), userId: fx.users.designer2.id });
     await credits.settle(g, 30, { confirmed: true });
@@ -104,24 +89,6 @@ describe('Credit accounting', () => {
     expect(await prisma.creditTransaction.count({ where: { accountId: a.id, type: 'EXPIRATION' } })).toBe(1);
   });
 
-  it('transfers atomically and never below zero', async () => {
-    const from = await acct(fx.accounts.beta.id);
-    const to = await acct(fx.accounts.alpha.id);
-    await credits.transfer(from.id, to.id, 1000, fx.users.admin.id, 'Rebalance');
-    expect((await acct(from.id)).balance).toBe(from.balance - 1000);
-    expect((await acct(to.id)).balance).toBe(to.balance + 1000);
-    await expect(credits.transfer(from.id, to.id, 10_000_000, fx.users.admin.id, 'Too much')).rejects.toMatchObject({ code: 'INSUFFICIENT_UNRESERVED_BALANCE' });
-    expect((await acct(from.id)).balance).toBe(from.balance - 1000);
-  });
-
-  it('keeps the ledger consistent: every account balance equals the sum of its ledger amounts plus its opening balance', async () => {
-    const opening: Record<string, number> = { [fx.accounts.beta.id]: 5_000, [fx.accounts.org.id]: 100_000 };
-    for (const [id, open] of Object.entries(opening)) {
-      const sum = (await prisma.creditTransaction.aggregate({ where: { accountId: id }, _sum: { amount: true } }))._sum.amount ?? 0;
-      expect((await acct(id)).balance).toBe(open + sum);
-    }
-  });
-
   it('the ledger and the audit log are append-only at database level', async () => {
     const tx = await prisma.creditTransaction.findFirstOrThrow({ where: { type: 'SETTLEMENT' } });
     await expect(prisma.creditTransaction.update({ where: { id: tx.id }, data: { amount: 0 } })).rejects.toThrow(/immutable/);
@@ -131,26 +98,60 @@ describe('Credit accounting', () => {
     const log = await prisma.auditLog.create({ data: { organizationId: fx.organization.id, action: 'test.event', actorEmail: 'test' } });
     await expect(prisma.auditLog.update({ where: { id: log.id }, data: { action: 'tampered' } })).rejects.toThrow(/append-only/);
     await expect(prisma.auditLog.delete({ where: { id: log.id } })).rejects.toThrow(/append-only/);
-    await expect(prisma.creditAccount.update({ where: { id: fx.accounts.beta.id }, data: { balance: -1 } })).rejects.toThrow();
+    await expect(prisma.creditAccount.update({ where: { id: fx.accounts.seller.id }, data: { balance: -1 } })).rejects.toThrow();
   });
 
-  it('exposes allocation, adjustment and the ledger over the API with audit entries', async () => {
-    const finance = await Client.login(app, 'finance@test.local');
-    const before = (await acct(fx.accounts.beta.id)).balance;
-    const alloc = await finance.post(`/credits/accounts/${fx.accounts.beta.id}/allocate`, { amount: 250, reason: 'Quarterly top-up' });
-    expect(alloc.status).toBeLessThan(300);
-    const adj = await finance.post(`/credits/accounts/${fx.accounts.beta.id}/adjust`, { delta: -50, reason: 'Correction after reconciliation' });
-    expect(adj.status).toBeLessThan(300);
-    expect((await acct(fx.accounts.beta.id)).balance).toBe(before + 200);
-    const tooMuch = await finance.post(`/credits/accounts/${fx.accounts.beta.id}/adjust`, { delta: -10_000_000, reason: 'Would go negative' });
-    expect(tooMuch.status).toBeGreaterThanOrEqual(400);
-    const ledger = await finance.get(`/credits/accounts/${fx.accounts.beta.id}/transactions`);
-    expect(ledger.status).toBe(200);
-    expect(ledger.body.data.map((t: any) => t.type)).toEqual(expect.arrayContaining(['ALLOCATION', 'ADJUSTMENT']));
-    const audit = await prisma.auditLog.findMany({ where: { action: { startsWith: 'credits.' }, targetId: fx.accounts.beta.id } });
-    expect(audit.length).toBeGreaterThanOrEqual(2);
-    const me = await (await Client.login(app, 'designer@test.local')).get('/credits/me');
-    expect(me.status).toBe(200);
-    expect(me.body.levels.map((l: any) => l.level)).toEqual(expect.arrayContaining(['USER', 'DEPARTMENT', 'COMPANY', 'ORGANIZATION']));
+  describe('set directly on the user account', () => {
+    let finance: Client, admin: Client;
+    const available = async (id: string) => { const a = await acct(id); return a.balance - a.reserved; };
+    beforeAll(async () => { [finance, admin] = await Promise.all(['finance', 'admin'].map((n) => Client.login(app, `${n}@test.local`))); });
+
+    it('sets the spendable balance, keeps reservations and records the difference in the ledger', async () => {
+      const id = fx.accounts.seller.id;
+      const g = await credits.reserve({ ...input(30, 's1'), userId: fx.users.seller.id });
+      const res = await admin.patch(`/users/${fx.users.seller.id}`, { credits: 250 });
+      expect(res.status).toBe(200);
+      expect(res.body.credits).toMatchObject({ available: 250, reserved: 30, balance: 280 });
+      await credits.settle(g, 30, { confirmed: true });
+      expect(await available(id)).toBe(250);
+      expect((await admin.patch(`/users/${fx.users.seller.id}`, { credits: 0 })).body.credits.available).toBe(0);
+      expect((await admin.patch(`/users/${fx.users.seller.id}`, { credits: -5 })).status).toBe(400);
+      const ledger = await finance.get(`/credits/users/${fx.users.seller.id}/transactions`);
+      expect(ledger.status).toBe(200);
+      expect(ledger.body.data.filter((t: any) => ['ALLOCATION', 'ADJUSTMENT'].includes(t.type)).map((t: any) => t.amount)).toEqual([-250, 180]);
+      expect(await prisma.auditLog.count({ where: { action: 'credits.set', targetId: fx.users.seller.id } })).toBe(2);
+      const sum = (await prisma.creditTransaction.aggregate({ where: { accountId: id }, _sum: { amount: true } }))._sum.amount ?? 0;
+      expect((await acct(id)).balance).toBe(100 + sum); // opening balance + ledger
+    });
+
+    it('a balance set by hand is not reduced by an older temporary allocation expiring later', async () => {
+      const id = fx.accounts.manager.id;
+      await credits.allocate(id, 100, fx.users.admin.id, 'Burst', { expiresAt: new Date(Date.now() + 60_000) });
+      await admin.patch(`/users/${fx.users.manager.id}`, { credits: 400 });
+      await credits.expireTemporaryAllocations(new Date(Date.now() + 120_000));
+      expect(await available(id)).toBe(400);
+    });
+
+    it('monthly credits start with the next month and replace what is left', async () => {
+      const id = fx.accounts.manager.id;
+      expect((await admin.patch(`/users/${fx.users.manager.id}`, { monthlyCredits: 90 })).body.credits).toMatchObject({ available: 400, monthlyCredits: 90 });
+      await credits.runMonthlyCycle();
+      expect(await available(id)).toBe(400);
+      const now = new Date();
+      const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 7);
+      await credits.runMonthlyCycle(nextMonth);
+      await credits.runMonthlyCycle(nextMonth);
+      expect(await available(id)).toBe(90);
+    });
+
+    it('an approved request adds credits to the person who asked', async () => {
+      const designer = await Client.login(app, 'designer@test.local');
+      const before = (await designer.get('/credits/me')).body.available;
+      const request = await designer.post('/credits/requests', { amount: 70, justification: 'Extra banners this week' });
+      expect(request.status).toBe(201);
+      expect((await designer.get('/credits/me')).body.available).toBe(before);
+      expect((await finance.post(`/approvals/${request.body.id}/decision`, { decision: 'APPROVED' })).status).toBe(200);
+      expect((await designer.get('/credits/me')).body.available).toBe(before + 70);
+    });
   });
 });

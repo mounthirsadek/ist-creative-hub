@@ -217,6 +217,7 @@ model Organization {
   @@map("organizations")
 }
 
+/// Legacy: one record per organization is still referenced by business records; not exposed in the application.
 model Company {
   id              String    @id @default(cuid())
   organizationId  String
@@ -243,6 +244,7 @@ model Company {
   @@map("companies")
 }
 
+/// Legacy: kept for existing records only; no longer used by the application.
 model Department {
   id        String    @id @default(cuid())
   companyId String
@@ -291,6 +293,9 @@ model User {
   oidcSubject          String?
   dailyDownloadLimit   Int?
   monthlyDownloadLimit Int?
+  /// Full access. For everyone else `permissions` lists exactly what the account may do.
+  isAdmin              Boolean    @default(false)
+  permissions          String[]   @default([])
   deletedAt            DateTime?
   createdAt            DateTime   @default(now())
   updatedAt            DateTime   @updatedAt
@@ -338,6 +343,7 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+/// Legacy: kept for existing records only; no longer used by the application.
 model Role {
   id             String    @id @default(cuid())
   organizationId String
@@ -452,6 +458,7 @@ model ProviderConnection {
 
 /// Grants (or denies) use of a provider at company, department or user level.
 /// Resolution order: user > department > company. No matching row = no access.
+/// Legacy: kept for existing records only; no longer used by the application.
 model ProviderAccess {
   id            String   @id @default(cuid())
   providerId    String
@@ -558,6 +565,7 @@ model SubscriptionSeat {
 
 // ───────────────────────── Projects & assets ─────────────────────────
 
+/// Legacy: kept for existing records only; no longer used by the application.
 model Project {
   id           String        @id @default(cuid())
   companyId    String
@@ -849,6 +857,7 @@ model CreditTransaction {
 }
 
 /// Monthly money budget and optional provider-specific caps for a scope.
+/// Legacy: kept for existing records only; no longer used by the application.
 model BudgetAllocation {
   id                String          @id @default(cuid())
   organizationId    String

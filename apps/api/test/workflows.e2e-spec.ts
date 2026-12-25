@@ -7,7 +7,7 @@ import { Client, closeApp, createApp, Fixture, prisma, seedFixture, waitFor } fr
 describe('Downloads, AI jobs and approvals', () => {
   let app: INestApplication;
   let fx: Fixture;
-  let designer: Client, designer2: Client, manager: Client, seller: Client, admin: Client, betaAdmin: Client;
+  let designer: Client, designer2: Client, manager: Client, seller: Client, admin: Client, hr: Client;
   let n = 0;
   const key = () => ({ 'Idempotency-Key': `wf-key-${Date.now()}-${++n}` });
   const acct = (id: string) => prisma.creditAccount.findUniqueOrThrow({ where: { id } });
@@ -17,7 +17,7 @@ describe('Downloads, AI jobs and approvals', () => {
   beforeAll(async () => {
     fx = await seedFixture();
     app = await createApp();
-    [designer, designer2, manager, seller, admin, betaAdmin] = await Promise.all(['designer', 'designer2', 'manager', 'seller', 'admin', 'beta.admin'].map((u) => Client.login(app, `${u}@test.local`)));
+    [designer, designer2, manager, seller, admin, hr] = await Promise.all(['designer', 'designer2', 'manager', 'seller', 'admin', 'hr'].map((u) => Client.login(app, `${u}@test.local`)));
   });
   afterAll(() => closeApp(app));
 
@@ -39,6 +39,17 @@ describe('Downloads, AI jobs and approvals', () => {
       expect(res.body.results.filter((r: any) => ['error', 'unavailable'].includes(r.status))).toEqual([]);
     });
 
+    it('leaves a service that is switched off for the account out of a general search', async () => {
+      const { permissions } = await prisma.user.findUniqueOrThrow({ where: { id: fx.users.designer.id } });
+      await prisma.user.update({ where: { id: fx.users.designer.id }, data: { permissions: permissions.filter((p) => p !== 'providers.envato_elements.access') } });
+      try {
+        expect((await designer.get('/resources/search?term=skyline')).body.results.map((r: any) => r.providerKey)).toEqual(['freepik']);
+        expect((await designer.get('/resources/search?term=skyline&providers=envato_elements')).body.results[0].status).toBe('error');
+      } finally {
+        await prisma.user.update({ where: { id: fx.users.designer.id }, data: { permissions } });
+      }
+    });
+
     it('identifies a resource from its official link without contacting the provider', async () => {
       const get = (url: string) => designer.get(`/resources/resolve?url=${encodeURIComponent(url)}`);
       const stock = await get('https://www.freepik.com/free-photo/office-team_15667327.htm');
@@ -53,7 +64,7 @@ describe('Downloads, AI jobs and approvals', () => {
     it('downloads once, charges once, records the transaction, and replays idempotently', async () => {
       const before = await acct(fx.accounts.designer.id);
       const k = key();
-      const body = { providerKey: 'freepik', resourceId: 'mock-photo-77', resourceType: 'photo', projectId: fx.alphaProject.id };
+      const body = { providerKey: 'freepik', resourceId: 'mock-photo-77', resourceType: 'photo' };
       const first = await designer.post('/downloads', body, k);
       expect(first.status).toBe(201);
       expect(first.body.request.status).toBe('COMPLETED');
@@ -75,7 +86,7 @@ describe('Downloads, AI jobs and approvals', () => {
     });
 
     it('detects a duplicate request and requires explicit confirmation before charging again', async () => {
-      const body = { providerKey: 'freepik', resourceId: 'mock-photo-77', resourceType: 'photo', projectId: fx.alphaProject.id };
+      const body = { providerKey: 'freepik', resourceId: 'mock-photo-77', resourceType: 'photo' };
       const dup = await designer.post('/downloads', body, key());
       expect(dup.status).toBe(409);
       expect(dup.body.error.code).toBe('DUPLICATE_REQUEST');
@@ -84,7 +95,7 @@ describe('Downloads, AI jobs and approvals', () => {
     });
 
     it('does not hand out a second provider file from an already completed request', async () => {
-      const first = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-vector-5', resourceType: 'vector', projectId: fx.alphaProject.id }, key());
+      const first = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-vector-5', resourceType: 'vector' }, key());
       const again = await designer.post(`/downloads/${first.body.request.id}/execute`);
       expect(again.status).toBe(409);
     });
@@ -98,7 +109,7 @@ describe('Downloads, AI jobs and approvals', () => {
     it('blocks until the provider policy has been acknowledged', async () => {
       const policy = await prisma.providerPolicy.findFirstOrThrow({ where: { providerId: fx.providers.get('freepik')!.id } });
       await prisma.policyAcknowledgement.delete({ where: { userId_policyId: { userId: fx.users.designer2.id, policyId: policy.id } } });
-      const body = { providerKey: 'freepik', resourceId: 'mock-photo-2', resourceType: 'photo', projectId: fx.alphaProject.id };
+      const body = { providerKey: 'freepik', resourceId: 'mock-photo-2', resourceType: 'photo' };
       const blocked = await designer2.post('/downloads', body, key());
       expect(blocked.status).toBe(428);
       expect(blocked.body.error.code).toBe('POLICY_ACK_REQUIRED');
@@ -108,16 +119,17 @@ describe('Downloads, AI jobs and approvals', () => {
       expect(ack.acknowledgedAt).toBeInstanceOf(Date);
     });
 
-    it('refuses when the company has no access grant, and when credits are insufficient', async () => {
-      await prisma.providerAccess.updateMany({ where: { companyId: fx.alpha.id, providerId: fx.providers.get('freepik')!.id }, data: { allowed: false } });
-      const denied = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-3', projectId: fx.alphaProject.id }, key());
+    it('refuses when the account does not include the provider, and when credits are insufficient', async () => {
+      const { permissions } = fx.users.designer;
+      await prisma.user.update({ where: { id: fx.users.designer.id }, data: { permissions: permissions.filter((p) => p !== 'providers.freepik.access') } });
+      const denied = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-3' }, key());
       expect(denied.status).toBe(403);
-      expect(denied.body.error.code).toBe('PROVIDER_ACCESS_NOT_GRANTED');
-      await prisma.providerAccess.updateMany({ where: { companyId: fx.alpha.id }, data: { allowed: true } });
+      expect(denied.body.error.code).toBe('PROVIDER_NOT_PERMITTED');
+      await prisma.user.update({ where: { id: fx.users.designer.id }, data: { permissions } });
 
       const bal = await acct(fx.accounts.designer.id);
       await prisma.creditAccount.update({ where: { id: bal.id }, data: { balance: bal.reserved + 2 } });
-      const poor = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-4', projectId: fx.alphaProject.id }, key());
+      const poor = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-4' }, key());
       expect(poor.status).toBe(402);
       expect(poor.body.error.code).toBe('INSUFFICIENT_CREDITS');
       expect(await prisma.downloadRequest.count({ where: { resourceId: 'mock-photo-4' } })).toBe(0); // nothing left behind
@@ -127,8 +139,8 @@ describe('Downloads, AI jobs and approvals', () => {
     it('enforces a per-employee daily download limit', async () => {
       const today = await prisma.downloadRequest.count({ where: { userId: fx.users.designer2.id } });
       await prisma.user.update({ where: { id: fx.users.designer2.id }, data: { dailyDownloadLimit: today + 1 } });
-      expect((await designer2.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-10', projectId: fx.alphaProject.id }, key())).status).toBe(201);
-      const over = await designer2.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-11', projectId: fx.alphaProject.id }, key());
+      expect((await designer2.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-10' }, key())).status).toBe(201);
+      const over = await designer2.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-photo-11' }, key());
       expect(over.status).toBe(429);
       await prisma.user.update({ where: { id: fx.users.designer2.id }, data: { dailyDownloadLimit: null } });
     });
@@ -140,13 +152,13 @@ describe('Downloads, AI jobs and approvals', () => {
     const url = 'https://elements.envato.com/corporate-presentation-template-ABC123';
 
     it('never returns a file or ticket for a manual provider; it creates a request awaiting approval', async () => {
-      await prisma.approvalRule.create({ data: { organizationId: fx.organization.id, name: 'Envato requests', type: 'DOWNLOAD', providerKey: 'envato_elements', approverRoleKey: 'department_manager', priority: 1 } });
-      const body = { providerKey: 'envato_elements', resourceUrl: url, resourceType: 'presentation-template', projectId: fx.alphaProject.id, justification: 'Client pitch deck' };
+      await prisma.approvalRule.create({ data: { organizationId: fx.organization.id, name: 'Envato requests', type: 'DOWNLOAD', providerKey: 'envato_elements', priority: 1 } });
+      const body = { providerKey: 'envato_elements', resourceUrl: url, resourceType: 'presentation-template', justification: 'Client pitch deck' };
       // Seat-based provider: without a personally assigned seat the request is refused.
       const noSeat = await designer.post('/downloads', body, key());
       expect(noSeat.status).toBe(403);
       expect(noSeat.body.error.code).toBe('NO_LICENSED_SEAT');
-      const sub = await admin.post('/subscriptions', { providerKey: 'envato_elements', companyId: fx.alpha.id, name: 'Envato Teams', type: 'Teams', accountOwner: 'licences@test.local', billingPeriod: 'ANNUAL', purchasePrice: 1908, currency: 'USD', startDate: new Date(Date.now() - 86_400_000).toISOString(), expirationDate: new Date(Date.now() + 200 * 86_400_000).toISOString(), seatsTotal: 1 });
+      const sub = await admin.post('/subscriptions', { providerKey: 'envato_elements', name: 'Envato Teams', type: 'Teams', accountOwner: 'licences@test.local', billingPeriod: 'ANNUAL', purchasePrice: 1908, currency: 'USD', startDate: new Date(Date.now() - 86_400_000).toISOString(), expirationDate: new Date(Date.now() + 200 * 86_400_000).toISOString(), seatsTotal: 1 });
       expect(sub.status).toBe(201);
       expect((await admin.post(`/subscriptions/${sub.body.id}/seats`, { userId: fx.users.designer.id })).status).toBe(201);
       const res = await designer.post('/downloads', body, key());
@@ -162,7 +174,7 @@ describe('Downloads, AI jobs and approvals', () => {
 
     it('only accepts official Envato Elements URLs', async () => {
       for (const bad of ['https://elements.envato.com.evil.example/x', 'http://elements.envato.com/x', 'https://example.com/elements.envato.com', 'javascript:alert(1)']) {
-        const res = await designer.post('/downloads', { providerKey: 'envato_elements', resourceUrl: bad, projectId: fx.alphaProject.id }, key());
+        const res = await designer.post('/downloads', { providerKey: 'envato_elements', resourceUrl: bad }, key());
         expect(res.status).toBe(400);
       }
     });
@@ -172,8 +184,8 @@ describe('Downloads, AI jobs and approvals', () => {
       expect(inbox.body.data.map((a: any) => a.id)).toContain(approvalId);
       expect((await designer.post(`/approvals/${approvalId}/decision`, { decision: 'APPROVED' })).status).toBe(403); // no permission
       expect((await seller.post(`/approvals/${approvalId}/decision`, { decision: 'APPROVED' })).status).toBe(403);
-      expect((await betaAdmin.post(`/approvals/${approvalId}/decision`, { decision: 'APPROVED' })).status).toBe(404); // other company
-      expect((await betaAdmin.get(`/approvals/${approvalId}`)).status).toBe(404);
+      expect((await hr.post(`/approvals/${approvalId}/decision`, { decision: 'APPROVED' })).status).toBe(403); // cannot approve
+      expect((await hr.get(`/approvals/${approvalId}`)).status).toBe(404);
     });
 
     it('approves with a comment, then the employee reports the manual download and a licence record is created', async () => {
@@ -190,16 +202,16 @@ describe('Downloads, AI jobs and approvals', () => {
       const row = await prisma.downloadRequest.findUniqueOrThrow({ where: { id: requestId } });
       expect(row.licenseId).toBeTruthy();
       const license = await prisma.assetLicense.findUniqueOrThrow({ where: { id: row.licenseId! } });
-      expect(license).toMatchObject({ providerKey: 'envato_elements', companyId: fx.alpha.id, projectId: fx.alphaProject.id, sourceUrl: url });
+      expect(license).toMatchObject({ providerKey: 'envato_elements', licenseHolder: 'Test Org', sourceUrl: url });
       const history = await manager.get(`/approvals/${approvalId}`);
       expect(history.body.status).toMatch(/APPROVED|COMPLETED/);
       expect(history.body.decisions.map((d: any) => d.comment)).toContain('OK for the pitch');
     });
 
     it('a rejection releases reserved credits and notifies the requester', async () => {
-      await prisma.approvalRule.create({ data: { organizationId: fx.organization.id, name: 'Freepik videos', type: 'DOWNLOAD', providerKey: 'freepik', resourceType: 'video', approverRoleKey: 'department_manager', priority: 2 } });
+      await prisma.approvalRule.create({ data: { organizationId: fx.organization.id, name: 'Freepik videos', type: 'DOWNLOAD', providerKey: 'freepik', resourceType: 'video', priority: 2 } });
       const before = await acct(fx.accounts.designer.id);
-      const res = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-video-1', resourceType: 'video', projectId: fx.alphaProject.id }, key());
+      const res = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-video-1', resourceType: 'video' }, key());
       expect(res.body.request.status).toBe('PENDING_APPROVAL');
       expect((await acct(fx.accounts.designer.id)).reserved).toBe(before.reserved + 5);
       const rej = await manager.post(`/approvals/${res.body.request.approvalRequestId}/decision`, { decision: 'REJECTED', comment: 'Use existing footage' });
@@ -213,10 +225,10 @@ describe('Downloads, AI jobs and approvals', () => {
     });
 
     it('a requester can cancel their own pending request; approvals expire automatically', async () => {
-      const a = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-video-2', resourceType: 'video', projectId: fx.alphaProject.id }, key());
+      const a = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-video-2', resourceType: 'video' }, key());
       expect((await designer.post(`/downloads/${a.body.request.id}/cancel`)).status).toBe(204);
       expect((await prisma.approvalRequest.findUniqueOrThrow({ where: { id: a.body.request.approvalRequestId } })).status).toBe('CANCELLED');
-      const b = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-video-3', resourceType: 'video', projectId: fx.alphaProject.id }, key());
+      const b = await designer.post('/downloads', { providerKey: 'freepik', resourceId: 'mock-video-3', resourceType: 'video' }, key());
       await prisma.approvalRequest.update({ where: { id: b.body.request.approvalRequestId }, data: { expiresAt: new Date(Date.now() - 1000) } });
       const reservedBefore = (await acct(fx.accounts.designer.id)).reserved;
       await app.get(ApprovalsService).expireDue();
@@ -235,7 +247,7 @@ describe('Downloads, AI jobs and approvals', () => {
   });
 
   describe('AI jobs (mock Magnific)', () => {
-    const gen = (c: Client, extra: object = {}, k = key()) => c.post('/generations', { providerKey: 'magnific', type: 'TEXT_TO_IMAGE', model: 'mock-image', prompt: 'a calm harbour at dawn', projectId: fx.alphaProject.id, ...extra }, k);
+    const gen = (c: Client, extra: object = {}, k = key()) => c.post('/generations', { providerKey: 'magnific', type: 'TEXT_TO_IMAGE', model: 'mock-image', prompt: 'a calm harbour at dawn', ...extra }, k);
 
     it('runs asynchronously to completion, stores outputs, settles credits as an estimate', async () => {
       const before = await acct(fx.accounts.designer.id);
@@ -306,17 +318,16 @@ describe('Downloads, AI jobs and approvals', () => {
       expect((await acct(fx.accounts.designer.id)).reserved).toBe(before.reserved);
     });
 
-    it('validates model, operation, outputs and project', async () => {
+    it('validates model, operation and outputs', async () => {
       expect((await gen(designer, { model: 'mock-video', type: 'TEXT_TO_IMAGE' })).status).toBe(403);
       expect((await gen(designer, { numOutputs: 8 })).status).toBe(400);
       expect((await gen(designer, { aspectRatio: '7:1' })).status).toBe(400);
-      expect((await gen(designer, { projectId: null })).status).toBe(400);
       expect((await gen(designer, { type: 'TEXT_TO_VIDEO', model: 'mock-video' })).status).toBe(403); // designers lack ai.generate_video
       expect((await gen(designer, { type: 'UPSCALE', model: 'mock-upscale', prompt: undefined })).status).toBe(400); // needs a reference image
     });
 
     it('routes expensive jobs through approval and only submits after approval', async () => {
-      await prisma.approvalRule.create({ data: { organizationId: fx.organization.id, name: 'Costly jobs', type: 'GENERATION', minCreditCost: 30, approverRoleKey: 'department_manager', priority: 1 } });
+      await prisma.approvalRule.create({ data: { organizationId: fx.organization.id, name: 'Costly jobs', type: 'GENERATION', minCreditCost: 30, priority: 1 } });
       const submissions = MockAiAdapter.submissions;
       const res = await gen(designer, { numOutputs: 4, prompt: 'four hero images' });
       expect(res.body.job.status).toBe('PENDING_APPROVAL');
@@ -329,7 +340,6 @@ describe('Downloads, AI jobs and approvals', () => {
     });
 
     it('a manager cannot approve their own request', async () => {
-      await prisma.creditAccount.create({ data: { organizationId: fx.organization.id, ownerType: 'USER', ownerId: fx.users.manager.id, balance: 500 } });
       const res = await gen(manager, { numOutputs: 4, prompt: 'self approval attempt' });
       expect(res.body.job.status).toBe('PENDING_APPROVAL');
       const row = await job(res.body.job.id);

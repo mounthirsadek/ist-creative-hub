@@ -28,7 +28,6 @@ export interface DownloadBody {
   resourceUrl?: string;
   resourceType?: string;
   fileFormat?: string;
-  projectId?: string;
   justification?: string;
 }
 

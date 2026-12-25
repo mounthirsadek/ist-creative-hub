@@ -16,7 +16,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/toggle';
 import { Pagination } from '@/components/ui/pagination';
 import { Dialog } from '@/components/ui/dialog';
-import { isSafeHttpUrl, Thumb, useMyProjects, useProviders } from '@/components/shared';
+import { isSafeHttpUrl, Thumb, useProviders } from '@/components/shared';
 import { ResourceDetailDrawer, type ResourceRef } from '@/components/resource-detail';
 import { DownloadOutcome, useDownloadRequest } from '@/components/download-flow';
 import { usePolicyAck } from '@/components/policy-ack';
@@ -243,11 +243,9 @@ function ManualRequestDialog({ providerKey, initialUrl, onClose }: { providerKey
   const uid = useId();
   const providers = useProviders();
   const provider = providers.data?.find((p) => p.key === providerKey);
-  const projects = useMyProjects();
   const { requestAck } = usePolicyAck();
   const dl = useDownloadRequest();
   const [url, setUrl] = useState(initialUrl);
-  const [projectId, setProjectId] = useState('');
   const [justification, setJustification] = useState('');
   const valid = /^https:\/\/\S+$/.test(url.trim());
   const close = () => { dl.reset(); setUrl(''); setJustification(''); onClose(); };
@@ -255,7 +253,7 @@ function ManualRequestDialog({ providerKey, initialUrl, onClose }: { providerKey
     e.preventDefault();
     if (!providerKey || !valid) return;
     if (provider?.pendingPolicies.length && !(await requestAck(provider.pendingPolicies, provider.name))) return;
-    await dl.submit({ providerKey, resourceUrl: url.trim(), projectId: projectId || undefined, justification: justification.trim() || undefined });
+    await dl.submit({ providerKey, resourceUrl: url.trim(), justification: justification.trim() || undefined });
   };
   return (
     <Dialog open={providerKey !== null} onOpenChange={(o) => { if (!o) close(); }} title={t('resources.manualTitle', { provider: provider?.name ?? '' })} description={t('resources.manualBody')} testId="manual-request-dialog">
@@ -265,9 +263,6 @@ function ManualRequestDialog({ providerKey, initialUrl, onClose }: { providerKey
         <form onSubmit={submit} className="space-y-4" noValidate>
           <Field id={`${uid}-url`} label={t('resources.resourceUrl')} required hint={t('resources.resourceUrlHint')} error={url && !valid ? t('validation.httpsUrl') : undefined}>
             <Input id={`${uid}-url`} type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" aria-invalid={url && !valid ? true : undefined} data-testid="manual-url" />
-          </Field>
-          <Field id={`${uid}-project`} label={t('common.project')}>
-            <Select id={`${uid}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)} options={projects.options} placeholder={t('common.noProject')} data-testid="manual-project" />
           </Field>
           <Field id={`${uid}-why`} label={t('common.justification')}>
             <Textarea id={`${uid}-why`} rows={2} maxLength={1000} value={justification} onChange={(e) => setJustification(e.target.value)} />

@@ -28,6 +28,8 @@ export interface FieldDef<T extends FieldValues> {
   disabled?: boolean;
   autoComplete?: string;
   hidden?: boolean;
+  /** Shown only while this returns true for the current values. */
+  visible?: (values: T) => boolean;
   rows?: number;
   min?: number;
   max?: number;
@@ -76,7 +78,7 @@ export function AutoForm<S extends z.ZodType<FieldValues, FieldValues>>({ schema
       {header}
       {rootError ? <Alert tone="danger">{rootError}</Alert> : null}
       <div className={cn('grid gap-4', columns === 2 && 'sm:grid-cols-2')}>
-        {fields.filter((f) => !f.hidden).map((f) => {
+        {fields.filter((f) => !f.hidden && (!f.visible || f.visible(live as In))).map((f) => {
           const id = `${uid}-${String(f.name)}`;
           const raw = errors[f.name as string]?.message;
           const error = raw ? t(raw, undefined, raw) : undefined;
@@ -105,11 +107,11 @@ export function AutoForm<S extends z.ZodType<FieldValues, FieldValues>>({ schema
                   render={({ field }) => {
                     const selected: string[] = Array.isArray(field.value) ? (field.value as string[]) : [];
                     return (
-                      <div className="grid max-h-56 gap-x-4 gap-y-2 overflow-y-auto rounded-lg border border-line p-3 sm:grid-cols-2">
+                      <div className="grid gap-x-4 gap-y-2.5 rounded-lg border border-line p-3 sm:grid-cols-2">
                         {(f.options ?? []).map((o) => (
-                          <div key={o.value} className="flex min-h-6 items-center gap-2.5">
+                          <div key={o.value} className="flex min-h-6 items-start gap-2.5">
                             <Checkbox id={`${id}-${o.value}`} checked={selected.includes(o.value)} disabled={f.disabled || o.disabled} onCheckedChange={(c) => field.onChange(c ? [...selected, o.value] : selected.filter((v) => v !== o.value))} />
-                            <label htmlFor={`${id}-${o.value}`} className="min-w-0 text-sm break-words text-fg">{o.label}</label>
+                            <label htmlFor={`${id}-${o.value}`} className="min-w-0 text-sm break-words text-fg">{o.label}{o.hint ? <span className="block text-xs leading-5 text-muted">{o.hint}</span> : null}</label>
                           </div>
                         ))}
                         {!f.options?.length ? <p className="text-sm text-muted">{t('common.noOptions')}</p> : null}

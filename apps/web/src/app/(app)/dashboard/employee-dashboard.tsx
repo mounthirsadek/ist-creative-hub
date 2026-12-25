@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, ClipboardCheck, Coins, Download, FolderKanban, Heart, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, Coins, Download, Heart, Search, Sparkles } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { useApiQuery } from '@/lib/query';
@@ -39,15 +39,14 @@ export function EmployeeDashboardView() {
   return (
     <>
       {header}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="employee-stats">
-        <StatCard loading={isLoading} icon={Coins} tone="accent" label={t('dashboard.availableCredits')} value={data ? formatNumber(data.credits.effectiveAvailable, locale) : '—'} hint={data && !data.credits.hasAllocation ? t('credits.noAllocation') : t('credits.effectiveHint')} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3" data-testid="employee-stats">
+        <StatCard loading={isLoading} icon={Coins} tone="accent" label={t('dashboard.availableCredits')} value={data ? formatNumber(data.credits.available, locale) : '—'} hint={data && !data.credits.hasAllocation ? t('credits.noAllocation') : t('credits.usedThisMonth', { n: formatNumber(data?.credits.usedThisMonth ?? 0, locale) })} />
         <StatCard loading={isLoading} icon={Download} label={t('dashboard.downloadsThisMonth')} value={limits ? formatNumber(limits.downloadsThisMonth, locale) : '—'} hint={limits ? (limits.monthlyDownloadLimit !== null ? t('dashboard.limitOf', { n: limits.monthlyDownloadLimit }) : t('dashboard.noLimit')) : undefined} />
         <StatCard loading={isLoading} icon={ClipboardCheck} tone={data?.pendingApprovals.length ? 'warning' : 'default'} label={t('dashboard.myPendingRequests')} value={data ? formatNumber(data.pendingApprovals.length, locale) : '—'} hint={data?.approvalsToDecide ? t('dashboard.toDecide', { n: data.approvalsToDecide }) : undefined} />
-        <StatCard loading={isLoading} icon={FolderKanban} label={t('dashboard.myProjects')} value={data ? formatNumber(data.projects.length, locale) : '—'} />
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+      <div className="mt-6">
+        <Card>
           <CardHeader title={t('dashboard.services')} description={t('dashboard.servicesHint')} />
           <CardBody>
             {isLoading ? <Skeleton className="h-32 w-full" /> : (
@@ -57,24 +56,6 @@ export function EmployeeDashboardView() {
                     <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-fg">{s.name}</span>{s.isMock ? <MockBadge label={t('common.mock')} /> : null}</div>
                     <p className="mt-1 line-clamp-3 flex-1 text-xs leading-5 text-muted">{s.description}</p>
                     <div className="mt-3"><StatusBadge status={s.available ? 'ACTIVE' : 'DISABLED'} label={s.available ? t('providers.available') : t('providers.notAvailable')} /></div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardBody>
-        </Card>
-        <Card>
-          <CardHeader title={t('dashboard.myProjects')} action={<Link href="/projects" className="text-[13px] font-medium text-accent-strong hover:underline">{t('common.viewAll')}</Link>} />
-          <CardBody>
-            {isLoading ? <Skeleton className="h-32 w-full" /> : !data?.projects.length ? <EmptyState icon={FolderKanban} title={t('dashboard.noProjects')} description={t('dashboard.noProjectsHint')} className="py-6" /> : (
-              <ul className="divide-y divide-line">
-                {data.projects.map((p) => (
-                  <li key={p.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                    <div className="min-w-0 flex-1">
-                      <Link href={`/projects?id=${p.id}`} className="block truncate text-sm font-medium text-fg hover:underline">{p.name}</Link>
-                      <p className="text-xs text-muted">{p.code}{p.endDate ? ` · ${t('dashboard.due', { date: formatDate(p.endDate, locale) })}` : ''}</p>
-                    </div>
-                    <StatusBadge status={p.status} label={te('projectStatus', p.status)} />
                   </li>
                 ))}
               </ul>

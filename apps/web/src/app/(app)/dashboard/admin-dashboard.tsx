@@ -6,7 +6,6 @@ import { Activity, AlertTriangle, ArrowRight, Banknote, CalendarClock, Clipboard
 import { useI18n } from '@/i18n';
 import { useApiQuery } from '@/lib/query';
 import type { AdminDashboard } from '@/lib/types';
-import { useCompanies } from '@/components/layout/company-context';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader, StatCard } from '@/components/ui/card';
 import { Alert, EmptyState, ErrorState, ProgressBar, Skeleton } from '@/components/ui/feedback';
@@ -21,17 +20,16 @@ const RANGES = [7, 30, 90] as const;
 
 export function AdminDashboardView() {
   const { t, te, locale } = useI18n();
-  const { companyId, companyName } = useCompanies();
   const [days, setDays] = useState<number>(30);
   // Day-aligned window so the query key (and cache) is stable during a session.
   const to = new Date(); to.setUTCHours(23, 59, 59, 999);
   const from = new Date(to.getTime() - days * 86_400_000);
-  const { data, isLoading, error, refetch } = useApiQuery<AdminDashboard>('/dashboard/admin', { companyId, from: from.toISOString(), to: to.toISOString() });
+  const { data, isLoading, error, refetch } = useApiQuery<AdminDashboard>('/dashboard/admin', { from: from.toISOString(), to: to.toISOString() });
 
   const header = (
     <PageHeader
       title={t('dashboard.adminTitle')}
-      description={companyId ? t('dashboard.adminSubtitleCompany', { company: companyName(companyId) }) : t('dashboard.adminSubtitle')}
+      description={t('dashboard.adminSubtitle')}
       actions={
         <div className="w-44">
           <label htmlFor="dash-range" className="sr-only">{t('common.period')}</label>
@@ -53,7 +51,7 @@ export function AdminDashboardView() {
         <StatCard loading={isLoading} icon={Plug} tone="accent" label={t('dashboard.connectedProviders')} value={n(tt?.connectedProviders)} hint={t('dashboard.ofConfigured', { n: n(tt?.configuredProviders) })} />
         <StatCard loading={isLoading} icon={CreditCard} label={t('dashboard.activeSubscriptions')} value={n(tt?.activeSubscriptions)} />
         <StatCard loading={isLoading} icon={Banknote} label={t('dashboard.monthlyCost')} value={tt?.monthlySubscriptionCost === null || tt?.monthlySubscriptionCost === undefined ? '—' : formatCurrency(tt.monthlySubscriptionCost, tt.baseCurrency, locale)} hint={tt?.monthlySubscriptionCost === null ? t('dashboard.costHidden') : t('dashboard.costHint')} />
-        <StatCard loading={isLoading} icon={Coins} tone="accent" label={t('dashboard.creditBalance')} value={n(tt?.creditBalance)} hint={tt ? t('dashboard.balanceLevel', { level: te('ownerType', tt.creditBalanceLevel) }) : undefined} />
+        <StatCard loading={isLoading} icon={Coins} tone="accent" label={t('dashboard.creditBalance')} value={n(tt?.creditBalance)} hint={t('dashboard.creditBalanceHint')} />
         <StatCard loading={isLoading} icon={Activity} label={t('dashboard.creditConsumption')} value={n(tt?.creditConsumption)} hint={t('common.lastNDays', { n: days })} />
         <StatCard loading={isLoading} icon={Download} label={t('dashboard.downloads')} value={n(tt?.downloads)} hint={t('common.lastNDays', { n: days })} />
         <StatCard loading={isLoading} icon={Sparkles} label={t('dashboard.aiGenerations')} value={n(tt?.aiGenerations)} hint={t('common.lastNDays', { n: days })} />
@@ -92,7 +90,7 @@ export function AdminDashboardView() {
         </Card>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title={t('dashboard.usageByType')} description={t('dashboard.creditsByAction')} />
           <CardBody>{isLoading ? <Skeleton className="h-56 w-full" /> : <BarChartCard height={240} data={(data?.usageByType ?? []).map((u) => ({ ...u, name: te('usageType', u.type) }))} x="name" series={[{ key: 'credits', label: t('common.credits') }]} label={t('dashboard.usageByType')} />}</CardBody>
@@ -100,10 +98,6 @@ export function AdminDashboardView() {
         <Card>
           <CardHeader title={t('dashboard.providerDistribution')} description={t('dashboard.creditsByProvider')} />
           <CardBody>{isLoading ? <Skeleton className="h-56 w-full" /> : <DonutChartCard height={180} data={data?.providerDistribution ?? []} nameKey="name" valueKey="credits" label={t('dashboard.providerDistribution')} />}</CardBody>
-        </Card>
-        <Card className="lg:col-span-2 xl:col-span-1">
-          <CardHeader title={t('dashboard.topDepartments')} description={t('dashboard.creditsByDepartment')} />
-          <CardBody>{isLoading ? <Skeleton className="h-56 w-full" /> : <BarChartCard height={240} data={data?.topDepartments ?? []} x="name" series={[{ key: 'credits', label: t('common.credits') }]} label={t('dashboard.topDepartments')} />}</CardBody>
         </Card>
       </div>
 
@@ -118,7 +112,7 @@ export function AdminDashboardView() {
                     <CalendarClock aria-hidden className="size-4 shrink-0 text-muted" />
                     <div className="min-w-0 flex-1 basis-48">
                       <Link href={`/subscriptions?id=${r.id}`} className="block truncate text-sm font-medium text-fg hover:underline">{r.name}</Link>
-                      <p className="truncate text-xs text-muted">{r.provider} · {r.company} · {t('dashboard.seatsUsed', { used: r.seatsAssigned, total: r.seatsTotal })}</p>
+                      <p className="truncate text-xs text-muted">{r.provider} · {t('dashboard.seatsUsed', { used: r.seatsAssigned, total: r.seatsTotal })}</p>
                     </div>
                     <div className="text-end">
                       <Badge tone={r.daysLeft < 0 ? 'danger' : r.daysLeft <= 7 ? 'danger' : r.daysLeft <= 30 ? 'warning' : 'neutral'}>{r.daysLeft < 0 ? t('status.EXPIRED') : t('common.daysLeft', { n: r.daysLeft })}</Badge>
@@ -172,21 +166,6 @@ export function AdminDashboardView() {
                   );
                 })}
               </ol>
-            )}
-          </CardBody>
-        </Card>
-        <Card>
-          <CardHeader title={t('dashboard.budgetUtilisation')} description={t('dashboard.budgetHint')} action={<Link href="/credits?tab=budgets" className="text-[13px] font-medium text-accent-strong hover:underline">{t('common.viewAll')}</Link>} />
-          <CardBody>
-            {isLoading ? <Skeleton className="h-40 w-full" /> : !data?.budgetUtilisation.length ? <EmptyState title={t('dashboard.noBudgets')} description={t('dashboard.noBudgetsHint')} className="py-6" /> : (
-              <ul className="space-y-4">
-                {data.budgetUtilisation.map((b) => (
-                  <li key={b.id}>
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className="font-medium text-fg">{b.name}</span><span className="tabular text-muted">{formatCurrency(b.spentEstimate, b.currency, locale)} / {formatCurrency(b.amount, b.currency, locale)} <span className="text-xs">({t('common.estimated')})</span></span></div>
-                    <ProgressBar className="mt-1.5" value={b.utilisationPct} tone={b.utilisationPct >= 100 ? 'danger' : b.utilisationPct >= 80 ? 'warning' : 'accent'} label={`${b.name} ${b.utilisationPct}%`} />
-                  </li>
-                ))}
-              </ul>
             )}
           </CardBody>
         </Card>

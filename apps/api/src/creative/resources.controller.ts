@@ -36,8 +36,6 @@ class FavoriteDto {
   @IsString() @MaxLength(300) title: string;
   @IsOptional() @IsString() @MaxLength(100_000) @Matches(/^(https:\/\/|data:image\/)/) previewUrl?: string;
   @IsOptional() @IsString() @MaxLength(2000) @Matches(/^https?:\/\//) sourceUrl?: string;
-  /** Adds the favourite to a project collection. */
-  @IsOptional() @IsString() projectId?: string | null;
 }
 
 @ApiTags('Creative resources') @ApiBearerAuth()
@@ -70,12 +68,12 @@ export class ResourcesController {
         results.push({ ...base, status: 'ok', isMock: r.adapter.isMock, items: found.items, total: found.total, totalPages: found.totalPages });
       } catch (err) {
         const e = err as AppError;
-        // An unfiltered search covers what the caller may use; a provider they were never granted is not a failure.
-        if (!requested && e.code === 'PROVIDER_ACCESS_NOT_GRANTED') return;
+        // An unfiltered search covers what the caller may use; a service switched off for the account is not a failure.
+        if (!requested && e.code === 'PROVIDER_NOT_PERMITTED') return;
         results.push({ ...base, status: e.getStatus?.() >= 500 || e.code?.startsWith('PROVIDER_') ? 'error' : 'unavailable', message: e.message });
       }
     }));
-    await this.prisma.usageRecord.create({ data: { organizationId: user.organizationId, companyId: user.companyId, departmentId: user.departmentId, userId: user.id, type: 'SEARCH', metadata: { term: q.term.slice(0, 100), providers: results.filter((r) => r.status === 'ok').map((r) => r.providerKey) } } });
+    await this.prisma.usageRecord.create({ data: { organizationId: user.organizationId, companyId: user.companyId, userId: user.id, type: 'SEARCH', metadata: { term: q.term.slice(0, 100), providers: results.filter((r) => r.status === 'ok').map((r) => r.providerKey) } } });
     return { term: q.term, page: q.page ?? 1, results: results.sort((a, b) => a.providerName.localeCompare(b.providerName)) };
   }
 
@@ -100,16 +98,15 @@ export class ResourcesController {
   }
 
   @Get('favorites')
-  favorites(@CurrentUser() user: AuthUser, @Query('projectId') projectId?: string) {
-    return this.prisma.favorite.findMany({ where: { userId: user.id, ...(projectId ? { projectId } : {}) }, orderBy: { createdAt: 'desc' }, take: 500 });
+  favorites(@CurrentUser() user: AuthUser) {
+    return this.prisma.favorite.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 500 });
   }
 
   @Post('favorites')
   async addFavorite(@CurrentUser() user: AuthUser, @Body() dto: FavoriteDto) {
     if (!(await this.prisma.provider.count({ where: { key: dto.providerKey } }))) throw new AppError(400, 'VALIDATION_ERROR', 'Unknown provider');
-    if (dto.projectId) await this.scope.assertProject(user, dto.projectId);
     const key = { userId_providerKey_resourceId: { userId: user.id, providerKey: dto.providerKey, resourceId: dto.resourceId } };
-    return this.prisma.favorite.upsert({ where: key, create: { ...dto, userId: user.id }, update: { projectId: dto.projectId ?? null, title: dto.title, previewUrl: dto.previewUrl, sourceUrl: dto.sourceUrl } });
+    return this.prisma.favorite.upsert({ where: key, create: { ...dto, userId: user.id }, update: { title: dto.title, previewUrl: dto.previewUrl, sourceUrl: dto.sourceUrl } });
   }
 
   @Delete('favorites/:id') @HttpCode(204)
@@ -123,7 +120,7 @@ export class ResourcesController {
     const r = await this.providers.resolve(user, providerKey);
     if (!r.adapter.getResource) throw new AppError(400, 'PROVIDER_UNSUPPORTED', `${r.provider.name} does not expose resource details through an API`);
     const detail = await this.providers.call(user, r, 'detail', () => r.adapter.getResource!(r.ctx, id, q.type));
-    await this.prisma.usageRecord.create({ data: { organizationId: user.organizationId, companyId: user.companyId, departmentId: user.departmentId, userId: user.id, providerKey, type: 'RESOURCE_VIEW', referenceType: 'Resource', referenceId: id, metadata: { title: detail.title, type: detail.type, previewUrl: detail.previewUrl?.startsWith('https://') ? detail.previewUrl : null, sourceUrl: detail.sourceUrl } } });
+    await this.prisma.usageRecord.create({ data: { organizationId: user.organizationId, companyId: user.companyId, userId: user.id, providerKey, type: 'RESOURCE_VIEW', referenceType: 'Resource', referenceId: id, metadata: { title: detail.title, type: detail.type, previewUrl: detail.previewUrl?.startsWith('https://') ? detail.previewUrl : null, sourceUrl: detail.sourceUrl } } });
     return { ...detail, estimatedCredits: r.adapter.estimateDownloadCredits(r.ctx, detail.type), estimateIsInternal: true, isMock: r.adapter.isMock, favorite: !!(await this.prisma.favorite.count({ where: { userId: user.id, providerKey, resourceId: id } })) };
   }
 }

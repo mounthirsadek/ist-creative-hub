@@ -1,5 +1,9 @@
 # Entity-relationship diagram
 
+> Since 1.2.0 access and credits live on `users` (`isAdmin`, `permissions`) and on the USER credit account. `companies`, `departments`,
+> `projects`, `project_members`, `roles`, `role_permissions`, `user_roles`, provider access grants and `budget_allocations` are legacy
+> tables: their rows stay for history and are not used by the application.
+
 Generated from `apps/api/prisma/schema.prisma` (36 tables, 35 foreign-key relations). GitHub, GitLab and most Markdown
 viewers render the Mermaid block below. Tables with more than 14 columns are truncated in the diagram — the schema file
 is the source of truth. Polymorphic references (for example `CreditAccount.ownerId`, `ApprovalRequest.subjectId`,
@@ -85,6 +89,8 @@ erDiagram
     String passwordHash
     String jobTitle
     String managerId FK
+    Boolean isAdmin
+    String[] permissions
     UserStatus status
     String locale
     String theme

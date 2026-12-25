@@ -5,18 +5,15 @@ import { AuthUser } from '../common/auth-user';
 import { RequestMeta } from '../common/decorators';
 import { AppError } from '../common/http';
 import { PrismaService } from '../common/prisma.service';
-import { ScopeService } from '../common/scope.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 export interface ApprovalContext {
   organizationId: string;
   companyId: string;
-  departmentId?: string | null;
   userId: string;
   providerKey?: string | null;
   subscriptionId?: string | null;
   resourceType?: string | null;
-  projectId?: string | null;
   creditCost?: number;
   /** Credits the requester already consumed this month (for consumption-based rules). */
   monthlyCredits?: number;
@@ -40,7 +37,6 @@ export class ApprovalsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly scope: ScopeService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -52,9 +48,8 @@ export class ApprovalsService {
   static matches(rule: ApprovalRule, ctx: ApprovalContext): boolean {
     const eq = (ruleValue: string | null, actual?: string | null) => ruleValue === null || ruleValue === actual;
     return (
-      eq(rule.companyId, ctx.companyId) && eq(rule.departmentId, ctx.departmentId) && eq(rule.userId, ctx.userId) &&
+      eq(rule.userId, ctx.userId) &&
       eq(rule.providerKey, ctx.providerKey) && eq(rule.subscriptionId, ctx.subscriptionId) && eq(rule.resourceType, ctx.resourceType) &&
-      eq(rule.projectId, ctx.projectId) &&
       (rule.minCreditCost === null || (ctx.creditCost ?? 0) >= rule.minCreditCost) &&
       (rule.minMonthlyCredits === null || (ctx.monthlyCredits ?? 0) >= rule.minMonthlyCredits)
     );
@@ -72,8 +67,8 @@ export class ApprovalsService {
     const { ctx, rule } = input;
     const request = await this.prisma.approvalRequest.create({
       data: {
-        organizationId: ctx.organizationId, companyId: ctx.companyId, departmentId: ctx.departmentId, requesterId: ctx.userId, type: input.type,
-        ruleId: rule?.id, approverRoleKey: rule?.approverRoleKey, approverUserId: rule?.approverUserId, subjectType: input.subjectType, subjectId: input.subjectId,
+        organizationId: ctx.organizationId, companyId: ctx.companyId, requesterId: ctx.userId, type: input.type,
+        ruleId: rule?.id, approverUserId: rule?.approverUserId, subjectType: input.subjectType, subjectId: input.subjectId,
         title: input.title, summary: input.summary, creditCost: ctx.creditCost ?? 0, payload: (input.payload ?? {}) as Prisma.InputJsonValue,
         expiresAt: new Date(Date.now() + (rule?.expiresAfterHours ?? 72) * 3_600_000),
         decisions: { create: { actorId: ctx.userId, fromStatus: 'NOT_REQUIRED', toStatus: 'PENDING', comment: 'Request submitted' } },
@@ -81,7 +76,7 @@ export class ApprovalsService {
     });
     const note = { type: input.type === 'DOWNLOAD' ? 'download.approval_requested' : 'approval.requested', title: 'Approval requested', body: input.title, link: `/approvals?id=${request.id}`, email: true, channel: true, data: { approvalRequestId: request.id } };
     if (rule?.approverUserId) await this.notifications.notify([rule.approverUserId], note);
-    else await this.notifications.notifyPermission(ctx.organizationId, TYPE_POLICY[input.type].extraPermission ?? 'approvals.decide', note, { companyId: ctx.companyId, departmentId: ctx.departmentId, roleKey: rule?.approverRoleKey, excludeUserId: ctx.userId });
+    else await this.notifications.notifyPermission(ctx.organizationId, TYPE_POLICY[input.type].extraPermission ?? 'approvals.decide', note, { excludeUserId: ctx.userId });
     return request;
   }
 
@@ -89,20 +84,16 @@ export class ApprovalsService {
   canDecide(user: AuthUser, request: ApprovalRequest): boolean {
     if (!user.permissions.has('approvals.decide')) return false;
     if (request.requesterId === user.id) return false; // segregation of duties
-    if (!this.scope.canAccessCompany(user, request.companyId)) return false;
-    if (user.scope === 'SELF') return false;
-    if (user.scope === 'DEPARTMENT' && request.departmentId !== user.departmentId) return false;
     const extra = TYPE_POLICY[request.type].extraPermission;
     if (extra && !user.permissions.has(extra)) return false;
-    if (request.approverUserId) return request.approverUserId === user.id || user.scope === 'ORGANIZATION';
-    if (request.approverRoleKey) return user.roleKeys.includes(request.approverRoleKey) || user.roleKeys.includes('super_admin');
+    if (request.approverUserId) return request.approverUserId === user.id || user.isAdmin;
     return true;
   }
 
   async get(user: AuthUser, id: string) {
     const request = await this.prisma.approvalRequest.findUnique({ where: { id }, include: { decisions: { orderBy: { createdAt: 'asc' } } } });
     if (!request || request.organizationId !== user.organizationId) throw new NotFoundException('Approval request not found');
-    if (request.requesterId !== user.id && !this.canDecide(user, request) && !(user.permissions.has('audit.view') && this.scope.canAccessCompany(user, request.companyId))) {
+    if (request.requesterId !== user.id && !this.canDecide(user, request) && !user.permissions.has('audit.view')) {
       throw new NotFoundException('Approval request not found');
     }
     return request;
@@ -113,7 +104,7 @@ export class ApprovalsService {
     if (!this.canDecide(user, request)) throw new ForbiddenException(request.requesterId === user.id ? 'You cannot decide your own request' : 'You are not an approver for this request');
     if (outcome === 'REJECTED' && !comment?.trim()) throw new AppError(400, 'COMMENT_REQUIRED', 'A comment is required when rejecting a request');
     await this.transition(request, outcome, user, comment);
-    await this.audit.log({ action: `approval.${outcome.toLowerCase()}`, actor: user, companyId: request.companyId, targetType: 'ApprovalRequest', targetId: id, changes: { type: request.type, subjectId: request.subjectId, comment }, meta });
+    await this.audit.log({ action: `approval.${outcome.toLowerCase()}`, actor: user, targetType: 'ApprovalRequest', targetId: id, changes: { type: request.type, subjectId: request.subjectId, comment }, meta });
     await this.notifications.notify([request.requesterId], {
       type: request.type === 'DOWNLOAD' ? `download.${outcome.toLowerCase()}` : 'approval.decided',
       severity: outcome === 'APPROVED' ? 'success' : 'warning',
@@ -129,7 +120,7 @@ export class ApprovalsService {
     const request = await this.get(user, id);
     if (request.requesterId !== user.id) throw new ForbiddenException('Only the requester can cancel a request');
     await this.transition(request, 'CANCELLED', user, 'Cancelled by requester');
-    await this.audit.log({ action: 'approval.cancelled', actor: user, companyId: request.companyId, targetType: 'ApprovalRequest', targetId: id, meta });
+    await this.audit.log({ action: 'approval.cancelled', actor: user, targetType: 'ApprovalRequest', targetId: id, meta });
   }
 
   /** Atomic PENDING → outcome transition followed by the subject handler. */

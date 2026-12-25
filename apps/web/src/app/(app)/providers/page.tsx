@@ -1,25 +1,22 @@
 'use client';
 
-import { useId, useState } from 'react';
-import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Plus, ShieldCheck } from 'lucide-react';
 import { z } from 'zod';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { api, errorMessage } from '@/lib/api';
-import { useApiMutation, useApiQuery, useInvalidate } from '@/lib/query';
-import type { ProviderCatalogueItem, ProviderGrant, ProviderPolicy } from '@/lib/types';
+import { useApiQuery, useInvalidate } from '@/lib/query';
+import type { ProviderCatalogueItem, ProviderPolicy } from '@/lib/types';
 import { PageHeader } from '@/components/ui/page-header';
 import { Badge, MockBadge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { AutoForm } from '@/components/ui/auto-form';
-import { Select } from '@/components/ui/input';
-import { Switch } from '@/components/ui/toggle';
 import { Tabs, TabPanel } from '@/components/ui/tabs';
 import { Alert, EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback';
-import { useCompanies } from '@/components/layout/company-context';
-import { ExternalLink, useDepartments, useDirectory, useProviders } from '@/components/shared';
+import { ExternalLink, useProviders } from '@/components/shared';
 import { usePolicyAck } from '@/components/policy-ack';
 import { CAPABILITY_KEYS, CapabilityCell } from '@/components/capabilities';
 import { req } from '@/lib/zod';
@@ -31,17 +28,15 @@ export default function ProvidersPage() {
   const { t } = useI18n();
   const { can } = useAuth();
   const providers = useProviders();
-  const canAccess = can('integrations.manage', 'employees.manage');
   const canPolicies = can('integrations.manage', 'licenses.manage', 'audit.view');
   const [tab, setTab] = useState('catalogue');
   return (
     <>
       <PageHeader title={t('nav.providers')} description={t('providers.subtitle')} />
       {providers.error ? <Card><ErrorState title={t('common.loadFailed')} message={errorMessage(providers.error)} onRetry={() => void providers.refetch()} retryLabel={t('common.retry')} /></Card> : !providers.data ? <Card><CardBody className="pt-5"><SkeletonRows /></CardBody></Card> : (
-        <Tabs label={t('nav.providers')} value={tab} onValueChange={setTab} tabs={[{ value: 'catalogue', label: t('providers.catalogueTab') }, { value: 'capabilities', label: t('providers.capabilitiesTab') }, { value: 'access', label: t('providers.accessTab'), hidden: !canAccess }, { value: 'policies', label: t('providers.policiesTab'), hidden: !canPolicies }]}>
+        <Tabs label={t('nav.providers')} value={tab} onValueChange={setTab} tabs={[{ value: 'catalogue', label: t('providers.catalogueTab') }, { value: 'capabilities', label: t('providers.capabilitiesTab') }, { value: 'policies', label: t('providers.policiesTab'), hidden: !canPolicies }]}>
           <TabPanel value="catalogue"><Catalogue providers={providers.data} /></TabPanel>
           <TabPanel value="capabilities"><CapabilityMatrix providers={providers.data} /></TabPanel>
-          {canAccess ? <TabPanel value="access"><Access providers={providers.data} /></TabPanel> : null}
           {canPolicies ? <TabPanel value="policies"><Policies providers={providers.data} /></TabPanel> : null}
         </Tabs>
       )}
@@ -111,67 +106,6 @@ function CapabilityMatrix({ providers }: { providers: ProviderCatalogueItem[] })
           </tbody>
         </table>
       </div>
-    </Card>
-  );
-}
-
-interface GrantRow { target: 'company' | 'department' | 'user'; id: string; allowed: boolean; allowedModels: string[] }
-
-function Access({ providers }: { providers: ProviderCatalogueItem[] }) {
-  const { t } = useI18n();
-  const [key, setKey] = useState(providers[0]?.key ?? '');
-  const grants = useApiQuery<ProviderGrant[]>(key ? `/providers/${key}/access` : null);
-  return (
-    <div className="space-y-4">
-      <Card className="flex flex-wrap items-end gap-3 p-4">
-        <div className="w-full sm:w-72"><label htmlFor="access-provider" className="mb-1.5 block text-[13px] font-medium text-fg">{t('common.provider')}</label>
-          <Select id="access-provider" value={key} onChange={(e) => setKey(e.target.value)} options={providers.map((p) => ({ value: p.key, label: p.name }))} data-testid="access-provider" /></div>
-        <p className="flex-1 basis-64 text-[13px] leading-5 text-muted">{t('providers.accessHint')}</p>
-      </Card>
-      {grants.error ? <Card><ErrorState title={t('common.loadFailed')} message={errorMessage(grants.error)} onRetry={() => void grants.refetch()} retryLabel={t('common.retry')} /></Card> : !grants.data ? <Card><CardBody className="pt-5"><SkeletonRows rows={3} /></CardBody></Card> : (
-        <GrantEditor key={`${key}:${grants.dataUpdatedAt}`} providerKey={key} initial={grants.data} />
-      )}
-    </div>
-  );
-}
-
-function GrantEditor({ providerKey, initial }: { providerKey: string; initial: ProviderGrant[] }) {
-  const { t } = useI18n();
-  const uid = useId();
-  const { companies } = useCompanies();
-  const departments = useDepartments();
-  const directory = useDirectory();
-  const [rows, setRows] = useState<GrantRow[]>(initial.map((g) => ({ target: g.userId ? 'user' : g.departmentId ? 'department' : 'company', id: g.userId ?? g.departmentId ?? g.companyId ?? '', allowed: g.allowed, allowedModels: g.allowedModels })));
-  const [dirty, setDirty] = useState(false);
-  const options = { company: companies.map((c) => ({ value: c.id, label: c.name })), department: departments.options, user: directory.options };
-  const update = (i: number, patch: Partial<GrantRow>) => { setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x))); setDirty(true); };
-  const save = useApiMutation(
-    () => api.put(`/providers/${providerKey}/access`, { grants: rows.filter((r) => r.id).map((r) => ({ [`${r.target}Id`]: r.id, allowed: r.allowed, ...(r.allowedModels.length ? { allowedModels: r.allowedModels } : {}) })) }),
-    { invalidate: ['/providers', '/users', '/dashboard'], successMessage: t('providers.accessSaved'), onSuccess: () => setDirty(false) },
-  );
-  return (
-    <Card>
-      <CardHeader title={t('providers.grants')} description={t('providers.grantsHint')} action={<Button variant="outline" size="sm" onClick={() => { setRows((r) => [...r, { target: 'company', id: '', allowed: true, allowedModels: [] }]); setDirty(true); }} data-testid="grant-add"><Plus aria-hidden className="size-4" />{t('providers.addGrant')}</Button>} />
-      <CardBody>
-        {rows.length === 0 ? <EmptyState title={t('providers.noGrants')} description={t('providers.noGrantsHint')} className="py-8" /> : (
-          <ul className="space-y-3" data-testid="grant-list">
-            {rows.map((r, i) => (
-              <li key={i} className="grid items-end gap-3 rounded-xl border border-line p-3 sm:grid-cols-[10rem_1fr_auto_auto]">
-                <div><label htmlFor={`${uid}-t-${i}`} className="mb-1 block text-xs text-muted">{t('providers.grantTarget')}</label>
-                  <Select id={`${uid}-t-${i}`} value={r.target} onChange={(e) => update(i, { target: e.target.value as GrantRow['target'], id: '' })} options={[{ value: 'company', label: t('common.company') }, { value: 'department', label: t('common.department') }, { value: 'user', label: t('common.employee') }]} /></div>
-                <div><label htmlFor={`${uid}-i-${i}`} className="mb-1 block text-xs text-muted">{t('providers.grantFor')}</label>
-                  <Select id={`${uid}-i-${i}`} value={r.id} onChange={(e) => update(i, { id: e.target.value })} placeholder={t('providers.select')} options={options[r.target]} /></div>
-                <div className="flex h-10 items-center gap-2"><Switch id={`${uid}-a-${i}`} checked={r.allowed} onCheckedChange={(v) => update(i, { allowed: v })} /><label htmlFor={`${uid}-a-${i}`} className="text-sm text-fg">{r.allowed ? t('providers.allowed') : t('providers.denied')}</label></div>
-                <Button variant="ghost" size="icon" aria-label={t('providers.removeGrant')} onClick={() => { setRows((x) => x.filter((_, j) => j !== i)); setDirty(true); }}><Trash2 aria-hidden className="size-4" /></Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-4 flex items-center justify-end gap-3">
-          {dirty ? <span className="text-[13px] text-warning">{t('common.unsavedChanges')}</span> : null}
-          <Button disabled={!dirty || rows.some((r) => !r.id)} loading={save.isPending} onClick={() => save.mutate()} data-testid="grant-save">{t('common.save')}</Button>
-        </div>
-      </CardBody>
     </Card>
   );
 }

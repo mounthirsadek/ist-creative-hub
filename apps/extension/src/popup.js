@@ -135,9 +135,6 @@ async function itemView(url) {
   const direct = can('downloads.execute');
   if (!direct && !can('downloads.request')) return messageView(d.title, t('noPermission'));
 
-  const { lastProject } = await chrome.storage.local.get('lastProject');
-  const projects = can('projects.view') ? (await get('/projects?mine=true&pageSize=100&sort=name&order=asc')).data.filter((p) => ['ACTIVE', 'PLANNING'].includes(p.status)) : [];
-  const project = h('select', { id: 'project' }, h('option', { value: '' }, t('noProject')), ...projects.map((p) => h('option', { value: p.id, selected: p.id === lastProject }, p.name)));
   const why = direct ? null : h('textarea', { rows: 2, maxLength: 1000, id: 'why' });
   const button = h('button', { className: 'primary', type: 'submit', id: 'download' }, direct ? t('download') : t('request'));
   const error = h('p', { className: 'bad', role: 'alert' });
@@ -145,10 +142,9 @@ async function itemView(url) {
   let intent = { sig: '', key: '' };
   let confirmed = false;
   const submit = action(button, error, async () => {
-    const body = { providerKey: d.providerKey, resourceId: d.id, resourceType: d.type, projectId: project.value || undefined, justification: why?.value.trim() || undefined, ...(confirmed ? { confirmDuplicate: true } : {}) };
+    const body = { providerKey: d.providerKey, resourceId: d.id, resourceType: d.type, justification: why?.value.trim() || undefined, ...(confirmed ? { confirmDuplicate: true } : {}) };
     const sig = JSON.stringify(body);
     if (intent.sig !== sig) intent = { sig, key: crypto.randomUUID() };
-    await chrome.storage.local.set({ lastProject: project.value });
     button.textContent = t('working');
     try {
       resultView(await call('download', { body, key: intent.key }));
@@ -156,8 +152,8 @@ async function itemView(url) {
       button.textContent = direct ? t('download') : t('request');
       if (err.code === 'POLICY_ACK_REQUIRED') return policyView(err.details ?? { providerKey: d.providerKey }, () => itemView(url));
       if (err.code === 'NO_CREDIT_ALLOCATION') {
-        error.textContent = t('noCredits', me.company.name);
-        if (can('credits.manage')) error.append(' ', hubLink('/credits?tab=accounts&add=1', t('addCredits')));
+        error.textContent = t('noCredits');
+        if (can('credits.manage')) error.append(' ', hubLink('/employees', t('addCredits')));
         return;
       }
       if (err.code !== 'DUPLICATE_REQUEST') throw err;
@@ -171,7 +167,6 @@ async function itemView(url) {
     d.previewUrl ? h('img', { className: 'preview', src: d.previewUrl, alt: '', referrerPolicy: 'no-referrer' }) : null,
     h('h1', {}, d.title),
     h('p', { className: 'muted' }, `${t('cost', d.estimatedCredits)}${d.license?.attributionRequired ? ` · ${t('attribution')}` : ''}`),
-    projects.length ? h('label', {}, t('project'), project) : null,
     why ? h('label', {}, t('why'), why) : null,
     error, button));
   button.focus();
@@ -188,7 +183,7 @@ async function start() {
   setLanguage(me.locale);
   logoutButton.hidden = false;
   // The hub may be open under another account, so always say whose permissions and credits apply here.
-  account.textContent = `${me.fullName} · ${me.email} · ${me.company.name}`;
+  account.textContent = `${me.fullName} · ${me.email}`;
   account.hidden = false;
   if (me.mustChangePassword) return messageView(t('changePassword'), '', hubLink('/change-password', t('openHub')));
 

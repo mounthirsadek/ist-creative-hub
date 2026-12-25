@@ -20,7 +20,7 @@ export interface NotifyInput {
 
 export const NOTIFICATION_EVENTS = [
   'download.approval_requested', 'download.approved', 'download.rejected', 'generation.completed', 'generation.failed',
-  'credits.low', 'credits.limit_reached', 'subscription.expiring', 'provider.connection_failure', 'budget.threshold',
+  'credits.low', 'credits.limit_reached', 'subscription.expiring', 'provider.connection_failure',
   'security.unauthorized_access', 'account.suspended', 'approval.requested', 'approval.decided', 'report.scheduled',
 ] as const;
 
@@ -71,23 +71,13 @@ export class NotificationsService {
     return delivered;
   }
 
-  /** Notifies every active holder of a permission, optionally restricted to a company / department. */
-  async notifyPermission(organizationId: string, permissionKey: string, input: NotifyInput, filter: { companyId?: string; departmentId?: string | null; roleKey?: string | null; excludeUserId?: string } = {}) {
+  /** Notifies every active holder of a permission (administrators hold all of them). */
+  async notifyPermission(organizationId: string, permissionKey: string, input: NotifyInput, filter: { excludeUserId?: string } = {}) {
     const users = await this.prisma.user.findMany({
-      where: {
-        organizationId, status: 'ACTIVE', deletedAt: null, id: filter.excludeUserId ? { not: filter.excludeUserId } : undefined,
-        roles: { some: { role: { ...(filter.roleKey ? { key: filter.roleKey } : {}), permissions: { some: { permission: { key: permissionKey } } } } } },
-      },
-      select: { id: true, companyId: true, departmentId: true, roles: { select: { role: { select: { scope: true } } } } },
+      where: { organizationId, status: 'ACTIVE', deletedAt: null, id: filter.excludeUserId ? { not: filter.excludeUserId } : undefined, OR: [{ isAdmin: true }, { permissions: { has: permissionKey } }] },
+      select: { id: true },
     });
-    const recipients = users.filter((u) => {
-      const scopes = u.roles.map((r) => r.role.scope);
-      if (scopes.includes('ORGANIZATION')) return true;
-      if (filter.companyId && u.companyId !== filter.companyId) return false;
-      if (scopes.includes('COMPANY')) return true;
-      return filter.departmentId ? u.departmentId === filter.departmentId : false;
-    });
-    return this.notify(recipients.map((u) => u.id), input);
+    return this.notify(users.map((u) => u.id), input);
   }
 
   async sendMail(to: string[], subject: string, text: string, attachments?: { filename: string; content: Buffer }[]) {

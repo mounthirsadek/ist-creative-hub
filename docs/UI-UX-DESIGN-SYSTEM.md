@@ -56,7 +56,7 @@ with dark text; the petrol family remains in the sidebar and surfaces.
 
 ## 4. Layout
 - **App shell**: collapsible sidebar grouped as *Overview · Workspace · Management · Assets & compliance · Analytics ·
-  Administration*; top bar with company switcher (organisation-scoped roles), resource search, credit balance,
+  Administration*; top bar with resource search, credit balance,
   notifications, theme and language controls, profile menu.
 - **Breakpoints**: mobile (sidebar becomes a drawer, tables scroll inside their card, toolbars wrap), tablet, desktop.
   Verified without horizontal page overflow at 390×844, 820×1180 and 1440×900 on 12 routes.

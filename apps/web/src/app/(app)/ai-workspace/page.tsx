@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Ban, Download, ImagePlus, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/lib/auth';
-import { api, ApiError, errorMessage, newIdempotencyKey } from '@/lib/api';
+import { api, errorMessage, newIdempotencyKey } from '@/lib/api';
 import { useApiMutation, useInvalidate, usePagedQuery } from '@/lib/query';
 import type { Asset, GenerationJob, ModelInfo } from '@/lib/types';
 import { PageHeader } from '@/components/ui/page-header';
@@ -16,7 +16,7 @@ import { Alert, EmptyState, ErrorState, ProgressBar, SkeletonRows } from '@/comp
 import { Field, Select, Textarea } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
 import { Tabs, TabPanel } from '@/components/ui/tabs';
-import { openInNewTab, ProviderName, Thumb, useMyProjects, useProviders } from '@/components/shared';
+import { openInNewTab, ProviderName, Thumb, useProviders } from '@/components/shared';
 import { usePolicyAck, PolicyDeclinedError } from '@/components/policy-ack';
 import { toast } from '@/components/ui/toast';
 import { formatRelative } from '@/lib/format';
@@ -57,7 +57,6 @@ function Composer() {
   const { can } = useAuth();
   const uid = useId();
   const providers = useProviders();
-  const projects = useMyProjects();
   const invalidate = useInvalidate();
   const { withPolicyAck, requestAck } = usePolicyAck();
 
@@ -77,7 +76,6 @@ function Composer() {
   const [aspectRatio, setAspectRatio] = useState('');
   const [resolution, setResolution] = useState('');
   const [numOutputs, setNumOutputs] = useState(1);
-  const [projectId, setProjectId] = useState('');
   const [refs, setRefs] = useState<Asset[]>([]);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -105,7 +103,6 @@ function Composer() {
       form.append('file', file);
       form.append('kind', 'REFERENCE_IMAGE');
       form.append('title', file.name.slice(0, 200));
-      if (projectId) form.append('projectId', projectId);
       const asset = await api.upload<Asset>('/assets', form);
       setRefs((r) => [...r, asset].slice(0, 4));
     } catch (e) {
@@ -123,7 +120,7 @@ function Composer() {
     if (model.requiresReferenceImage && refs.length === 0) { setError(t('ai.referenceRequired')); return; }
     if (provider?.pendingPolicies.length && !(await requestAck(provider.pendingPolicies, provider.name))) return;
     const body = {
-      providerKey: tool.providerKey, type: activeType, model: model.key, prompt: prompt.trim() || undefined, projectId: projectId || undefined,
+      providerKey: tool.providerKey, type: activeType, model: model.key, prompt: prompt.trim() || undefined,
       aspectRatio: ratio || undefined, resolution: res || undefined, numOutputs: outputs, referenceAssetIds: refs.length ? refs.map((r) => r.id) : undefined,
     };
     const sig = JSON.stringify(body);
@@ -139,7 +136,7 @@ function Composer() {
       invalidate('/generations', '/credits', '/dashboard', '/approvals');
     } catch (err) {
       if (err instanceof PolicyDeclinedError) return;
-      setError(err instanceof ApiError && err.code === 'PROJECT_REQUIRED' ? t('ai.projectRequired') : errorMessage(err, t('common.error')));
+      setError(errorMessage(err, t('common.error')));
     } finally {
       setBusy(false);
     }
@@ -197,9 +194,6 @@ function Composer() {
               <Field id={`${uid}-n`} label={t('ai.outputs')}><Select id={`${uid}-n`} value={String(outputs)} onChange={(e) => setNumOutputs(Number(e.target.value))} options={Array.from({ length: model.maxOutputs }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} data-testid="ai-outputs" /></Field>
             ) : null}
           </div>
-          <Field id={`${uid}-project`} label={t('common.project')} hint={t('ai.projectHint')}>
-            <Select id={`${uid}-project`} value={projectId} onChange={(e) => setProjectId(e.target.value)} options={projects.options} placeholder={t('common.noProject')} data-testid="ai-project" />
-          </Field>
           <div className="flex items-center justify-between rounded-xl bg-surface-2 px-4 py-3 text-sm">
             <span className="text-muted">{t('ai.estimatedCost')}</span>
             <span className="flex items-center gap-2 font-semibold text-fg" data-testid="ai-estimate"><span className="tabular">{t('common.nCredits', { n: estimate })}</span><Badge tone="warning">{t('common.estimated')}</Badge></span>

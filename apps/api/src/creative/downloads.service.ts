@@ -7,7 +7,7 @@ import { RequestMeta } from '../common/decorators';
 import { AppError } from '../common/http';
 import { PrismaService } from '../common/prisma.service';
 import { ScopeService } from '../common/scope.service';
-import { BudgetsService } from '../credits/budgets.service';
+import { LimitsService } from '../credits/limits.service';
 import { CreditsService } from '../credits/credits.service';
 import { DownloadTicket, ProviderError } from '../providers/provider.types';
 import { ProvidersService } from '../providers/providers.service';
@@ -20,7 +20,6 @@ export interface CreateDownloadInput {
   resourceUrl?: string;
   resourceType?: string;
   fileFormat?: string;
-  projectId?: string | null;
   justification?: string;
   confirmDuplicate?: boolean;
 }
@@ -43,7 +42,7 @@ export class DownloadsService {
     private readonly prisma: PrismaService,
     private readonly providers: ProvidersService,
     private readonly credits: CreditsService,
-    private readonly budgets: BudgetsService,
+    private readonly limits: LimitsService,
     private readonly approvals: ApprovalsService,
     private readonly subscriptions: SubscriptionsService,
     private readonly settings: SettingsService,
@@ -80,15 +79,6 @@ export class DownloadsService {
       resourceId = detail.id; resourceTitle = detail.title; resourceUrl = detail.sourceUrl; resourceType = detail.type; premium = detail.premium;
     }
 
-    // Project assignment.
-    const requireProject = (await this.settings.get(user.organizationId, 'credits.requireProjectForDownloads')).enabled;
-    if (!input.projectId && requireProject) throw new AppError(400, 'PROJECT_REQUIRED', 'Select the project this resource is for');
-    if (input.projectId) {
-      const project = await this.scope.assertProject(user, input.projectId);
-      if (project.companyId !== user.companyId) throw new AppError(400, 'VALIDATION_ERROR', 'The project belongs to another company');
-      if (['COMPLETED', 'ARCHIVED'].includes(project.status)) throw new AppError(409, 'PROJECT_CLOSED', 'This project is closed');
-    }
-
     // Subscription entitlement: seat-based providers require the employee's own licensed seat.
     let subscriptionId: string | null = null;
     if (workflow === 'MANUAL') {
@@ -108,8 +98,8 @@ export class DownloadsService {
     }
 
     const estimatedCredits = r.adapter.estimateDownloadCredits(r.ctx, resourceType);
-    const ctx = { organizationId: user.organizationId, companyId: user.companyId, departmentId: user.departmentId, userId: user.id, projectId: input.projectId ?? null, providerKey: input.providerKey };
-    await this.budgets.assertWithinLimits(ctx, { credits: estimatedCredits, downloads: 1 });
+    const ctx = { organizationId: user.organizationId, companyId: user.companyId, userId: user.id, providerKey: input.providerKey };
+    await this.limits.assertDownloadAllowed(user.id);
 
     const monthlyCredits = (await this.prisma.usageRecord.aggregate({ where: { userId: user.id, success: true, occurredAt: { gte: CreditsService.startOfMonth() } }, _sum: { credits: true } }))._sum.credits ?? 0;
     const approvalCtx = { ...ctx, subscriptionId, resourceType, creditCost: estimatedCredits, monthlyCredits };
@@ -121,7 +111,7 @@ export class DownloadsService {
     try {
       request = await this.prisma.downloadRequest.create({
         data: {
-          userId: user.id, companyId: user.companyId, departmentId: user.departmentId, projectId: input.projectId ?? null, providerKey: input.providerKey, connectionId: r.connection.id, subscriptionId,
+          userId: user.id, companyId: user.companyId, providerKey: input.providerKey, connectionId: r.connection.id, subscriptionId,
           resourceId, resourceTitle, resourceUrl, resourceType, fileFormat: input.fileFormat, estimatedCredits, workflow, idempotencyKey, justification: input.justification,
           status: needsApproval ? 'PENDING_APPROVAL' : workflow === 'MANUAL' ? 'AWAITING_EMPLOYEE' : 'APPROVED', approvalStatus: needsApproval ? 'PENDING' : 'NOT_REQUIRED',
         },
@@ -142,12 +132,12 @@ export class DownloadsService {
       throw err;
     }
 
-    await this.audit.log({ action: 'download.requested', actor: user, targetType: 'DownloadRequest', targetId: request.id, changes: { provider: input.providerKey, resourceId, resourceTitle, projectId: input.projectId, estimatedCredits, workflow, needsApproval, premium }, meta });
+    await this.audit.log({ action: 'download.requested', actor: user, targetType: 'DownloadRequest', targetId: request.id, changes: { provider: input.providerKey, resourceId, resourceTitle, estimatedCredits, workflow, needsApproval, premium }, meta });
 
     if (needsApproval) {
       const approval = await this.approvals.create({
         type: 'DOWNLOAD', ctx: approvalCtx, rule: evaluation.required ? evaluation.rule : null, subjectType: 'DownloadRequest', subjectId: request.id,
-        title: `${user.fullName} requests "${resourceTitle}" from ${r.provider.name}`, summary: input.justification, payload: { resourceUrl, resourceType, estimatedCredits, projectId: input.projectId },
+        title: `${user.fullName} requests "${resourceTitle}" from ${r.provider.name}`, summary: input.justification, payload: { resourceUrl, resourceType, estimatedCredits },
       });
       request = await this.prisma.downloadRequest.update({ where: { id: request.id }, data: { approvalRequestId: approval.id } });
       return { request: serialize(request), replayed: false, ticket: null, instructions: this.instructions(request) };
@@ -165,7 +155,7 @@ export class DownloadsService {
       officialUrl: r.resourceUrl,
       steps: [
         'Open the official item page and sign in with your own assigned seat.',
-        'Download the item and, when prompted, register the licence for the project named in this request.',
+        'Download the item and, when prompted, register a licence for this end use.',
         'Return here and confirm the download so the licence record is registered.',
       ],
       canProceed: r.status === 'AWAITING_EMPLOYEE',
@@ -177,7 +167,7 @@ export class DownloadsService {
     if (!request) throw new AppError(404, 'NOT_FOUND', 'Download request not found');
     if (request.userId !== user.id) {
       if (!user.permissions.has('downloads.view_all') && !user.permissions.has('approvals.decide')) throw new AppError(404, 'NOT_FOUND', 'Download request not found');
-      this.scope.assertRow(user, request, { ownerOnlyBelowCompany: true });
+      this.scope.assertRow(user, request);
     }
     return request;
   }
@@ -222,7 +212,7 @@ export class DownloadsService {
     if (request.workflow !== 'MANUAL') throw new AppError(409, 'INVALID_STATE', 'Only manual-workflow requests are reported by the employee');
     const claimed = await this.prisma.downloadRequest.updateMany({ where: { id, status: 'AWAITING_EMPLOYEE' }, data: { status: 'PROCESSING', reportedAt: new Date() } });
     if (claimed.count !== 1) throw new AppError(409, 'INVALID_STATE', `This request is ${request.status.toLowerCase().replace(/_/g, ' ')}`);
-    if (dto.certificateAssetId && !(await this.prisma.asset.count({ where: { id: dto.certificateAssetId, companyId: request.companyId, kind: 'LICENSE_CERTIFICATE', deletedAt: null } }))) {
+    if (dto.certificateAssetId && !(await this.prisma.asset.count({ where: { id: dto.certificateAssetId, companyId: { in: user.companyIds }, kind: 'LICENSE_CERTIFICATE', deletedAt: null } }))) {
       await this.prisma.downloadRequest.update({ where: { id }, data: { status: 'AWAITING_EMPLOYEE' } });
       throw new AppError(400, 'VALIDATION_ERROR', 'Licence certificate not found');
     }
@@ -232,22 +222,22 @@ export class DownloadsService {
 
   /** Steps 7-8: records actual usage, settles credits and registers the licence record. */
   private async complete(user: AuthUser, request: DownloadRequest, d: { deliveredVia: string; providerReference?: string; fileType?: string; fileSizeBytes?: number; licenseType?: string; certificateAssetId?: string; notes?: string }, meta: RequestMeta) {
-    const r = await this.providers.findConnection(user.organizationId, request.companyId, request.providerKey);
+    const r = await this.providers.findConnection(user.organizationId, request.providerKey);
     const adapter = r.connection ? this.providers.adapterFor(request.providerKey, r.connection.mode) : null;
     const license = adapter?.licenseInfo(request.resourceType ?? undefined);
-    const company = await this.prisma.company.findUniqueOrThrow({ where: { id: request.companyId }, select: { name: true, legalName: true } });
+    const licenseHolder = await this.settings.licenseHolder(user.organizationId);
     const credits = request.estimatedCredits;
     const cost = await this.settings.creditCost(user.organizationId, credits);
     const completed = await this.prisma.$transaction(async (tx) => {
       const licenseRow = adapter?.isMock ? null : await tx.assetLicense.create({
         data: {
-          companyId: request.companyId, projectId: request.projectId, providerKey: request.providerKey, licenseHolder: company.legalName ?? company.name, resourceId: request.resourceId, resourceTitle: request.resourceTitle,
+          companyId: request.companyId, providerKey: request.providerKey, licenseHolder, resourceId: request.resourceId, resourceTitle: request.resourceTitle,
           licenseType: d.licenseType ?? license?.type ?? 'Provider licence', licenseDate: new Date(), usageRestrictions: license?.summary, sourceUrl: request.resourceUrl, certificateAssetId: d.certificateAssetId, downloadRequestId: request.id, registeredById: user.id, notes: d.notes,
         },
       });
       await tx.downloadTransaction.create({ data: { downloadRequestId: request.id, userId: user.id, companyId: request.companyId, providerKey: request.providerKey, success: true, creditsCharged: credits, providerReference: d.providerReference, fileType: d.fileType, fileSizeBytes: d.fileSizeBytes === undefined ? undefined : BigInt(d.fileSizeBytes), deliveredVia: d.deliveredVia } });
       await tx.usageRecord.create({
-        data: { organizationId: user.organizationId, companyId: request.companyId, departmentId: request.departmentId, userId: user.id, projectId: request.projectId, providerKey: request.providerKey, type: 'DOWNLOAD', credits, costAmount: new Prisma.Decimal(cost.amount), costCurrency: cost.currency, isMock: !!adapter?.isMock, costIsEstimate: true, referenceType: 'DownloadRequest', referenceId: request.id, metadata: { resourceId: request.resourceId, title: request.resourceTitle, isMock: adapter?.isMock ?? false } },
+        data: { organizationId: user.organizationId, companyId: request.companyId, userId: user.id, providerKey: request.providerKey, type: 'DOWNLOAD', credits, costAmount: new Prisma.Decimal(cost.amount), costCurrency: cost.currency, isMock: !!adapter?.isMock, costIsEstimate: true, referenceType: 'DownloadRequest', referenceId: request.id, metadata: { resourceId: request.resourceId, title: request.resourceTitle, isMock: adapter?.isMock ?? false } },
       });
       return tx.downloadRequest.update({ where: { id: request.id }, data: { status: 'COMPLETED', completedAt: new Date(), actualCredits: credits, licenseId: licenseRow?.id, fileFormat: d.fileType ?? request.fileFormat, fileSizeBytes: d.fileSizeBytes === undefined ? undefined : BigInt(d.fileSizeBytes) } });
     });

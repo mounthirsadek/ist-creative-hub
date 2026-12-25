@@ -5,7 +5,6 @@ import { PrismaService } from '../common/prisma.service';
 import { RedisService } from '../common/redis.service';
 import { loadEnv } from '../config/env';
 import { GenerationsService } from '../creative/generations.service';
-import { BudgetsService } from '../credits/budgets.service';
 import { CreditsService } from '../credits/credits.service';
 import { ProvidersService } from '../providers/providers.service';
 import { ScheduledReportsRunner } from '../reports/reports.controller';
@@ -23,7 +22,7 @@ export class SchedulerService {
 
   constructor(
     private readonly redis: RedisService, private readonly prisma: PrismaService, private readonly subscriptions: SubscriptionsService, private readonly approvals: ApprovalsService,
-    private readonly credits: CreditsService, private readonly budgets: BudgetsService, private readonly generations: GenerationsService, private readonly providers: ProvidersService,
+    private readonly credits: CreditsService, private readonly generations: GenerationsService, private readonly providers: ProvidersService,
     private readonly reports: ScheduledReportsRunner, private readonly settings: SettingsService,
   ) {}
 
@@ -47,7 +46,6 @@ export class SchedulerService {
   @Cron('5 0 1 * *') monthlyCredits() { return this.guarded('monthly-credits', 30 * 60_000, () => this.credits.runMonthlyCycle()); }
   /** Safety net: also checked hourly so a missed 1st-of-month run is caught (the cycle is idempotent per period). */
   @Cron('35 * * * *') monthlyCreditsCatchUp() { return this.guarded('monthly-credits', 30 * 60_000, () => this.credits.runMonthlyCycle()); }
-  @Cron(CronExpression.EVERY_HOUR) budgetThresholds() { return this.guarded('budget-thresholds', 10 * 60_000, () => this.budgets.checkThresholds()); }
   @Cron(CronExpression.EVERY_5_MINUTES) jobRecovery() { return this.guarded('job-recovery', 4 * 60_000, () => this.generations.recoverStuck()); }
   @Cron(CronExpression.EVERY_30_MINUTES) providerHealth() { return this.guarded('provider-health', 10 * 60_000, () => this.providers.healthCheckAll()); }
   @Cron(CronExpression.EVERY_10_MINUTES) scheduledReports() { return this.guarded('scheduled-reports', 9 * 60_000, () => this.reports.runDue()); }

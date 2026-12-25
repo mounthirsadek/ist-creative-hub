@@ -1,5 +1,9 @@
 # Testing report
 
+> **1.2.0 (2026-12-25):** 132 API tests, 39 web unit tests and 18 browser tests pass. The suites were rewritten for permissions and credits on
+> the user account; `apps/web/e2e/06-users.spec.ts` creates a user with access and credits and downloads as that user. The upgrade migration was
+> run on a copy of a pre-1.2 development database. Counts in the tables below are from 1.0.
+
 Date of run: 2026-12-18 · Environment: Linux container, Node 22, PostgreSQL 16, Redis 7, Chromium (Playwright).
 All figures below are from commands actually executed on the final code. External providers were **never called**:
 adapters are tested against a scripted `fetch`, and workflow tests use the mock adapters.

@@ -7,14 +7,11 @@ import { DownloadsService } from './creative/downloads.service';
 import { GenerationsController } from './creative/generations.controller';
 import { GenerationsService } from './creative/generations.service';
 import { ResourcesController } from './creative/resources.controller';
-import { BudgetsService } from './credits/budgets.service';
+import { LimitsService } from './credits/limits.service';
 import { CreditsController } from './credits/credits.controller';
 import { CreditsService } from './credits/credits.service';
 import { NotificationsController } from './notifications/notifications.controller';
 import { NotificationsService } from './notifications/notifications.service';
-import { CompaniesController, DepartmentsController } from './org/companies.controller';
-import { ProjectsController } from './org/projects.controller';
-import { RolesController } from './org/roles.controller';
 import { UsersController } from './org/users.controller';
 import { ProvidersController } from './providers/providers.controller';
 import { ProvidersService } from './providers/providers.service';
@@ -28,7 +25,7 @@ import { StorageService } from './storage/storage.service';
 import { SubscriptionsController, SubscriptionsService } from './subscriptions/subscriptions.controller';
 
 const services = [
-  SettingsService, NotificationsService, StorageService, QueueService, CreditsService, BudgetsService, ApprovalsService, ProvidersService,
+  SettingsService, NotificationsService, StorageService, QueueService, CreditsService, LimitsService, ApprovalsService, ProvidersService,
   SubscriptionsService, DownloadsService, GenerationsService, ReportsService, ReportExporter, ScheduledReportsRunner,
 ];
 
@@ -36,8 +33,8 @@ const services = [
 @Global()
 @Module({
   controllers: [
-    SettingsController, NotificationsController, FilesController, CreditsController, ApprovalsController, ProvidersController, CompaniesController, DepartmentsController,
-    UsersController, RolesController, ProjectsController, SubscriptionsController, ResourcesController, DownloadsController, GenerationsController, AssetsController,
+    SettingsController, NotificationsController, FilesController, CreditsController, ApprovalsController, ProvidersController,
+    UsersController, SubscriptionsController, ResourcesController, DownloadsController, GenerationsController, AssetsController,
     LicensesController, ReportsController,
   ],
   providers: services,

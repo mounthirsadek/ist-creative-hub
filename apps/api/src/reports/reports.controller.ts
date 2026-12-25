@@ -18,11 +18,8 @@ import { ReportFilters, ReportKey, ReportResult, REPORTS, ReportsService } from 
 class ReportQuery implements ReportFilters {
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
-  @IsOptional() @IsString() companyId?: string;
-  @IsOptional() @IsString() departmentId?: string;
   @IsOptional() @IsString() providerKey?: string;
   @IsOptional() @IsString() userId?: string;
-  @IsOptional() @IsString() projectId?: string;
   @IsOptional() @Transform(({ value }) => value === 'true' || value === true) @IsBoolean() compare?: boolean;
   @IsOptional() @IsIn(['all', 'real', 'mock']) dataMode?: 'all' | 'real' | 'mock';
   @IsOptional() @IsIn(['csv', 'xlsx', 'pdf']) format?: 'csv' | 'xlsx' | 'pdf';
@@ -101,7 +98,7 @@ export class ReportExporter {
   }
 }
 
-/** Runs scheduled reports and e-mails them to their recipients, with the creator's permissions and data scope. */
+/** Runs scheduled reports and e-mails them to their recipients, with the creator's permissions. */
 @Injectable()
 export class ScheduledReportsRunner {
   constructor(private readonly prisma: PrismaService, private readonly reports: ReportsService, private readonly exporter: ReportExporter, private readonly principals: PrincipalService, private readonly notifications: NotificationsService) {}

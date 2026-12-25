@@ -6,13 +6,13 @@ async function navKeys(page: Page): Promise<string[]> {
   return page.getByTestId('sidebar-nav').locator('[data-testid^="nav-"]').evaluateAll((els) => els.map((el) => (el.getAttribute('data-testid') ?? '').replace('nav-', '')));
 }
 
-const ADMIN_ONLY = ['companies', 'roles', 'integrations', 'auditLogs', 'systemHealth', 'financialAnalytics'];
+const ADMIN_ONLY = ['integrations', 'auditLogs', 'systemHealth', 'financialAnalytics'];
 
 test.describe('role-based navigation', () => {
   test('admin, employee and designer see different navigation, and routes are guarded', async ({ page }) => {
     await login(page, 'admin');
     const admin = await navKeys(page);
-    for (const key of [...ADMIN_ONLY, 'dashboard', 'resources', 'aiWorkspace', 'employees', 'subscriptions', 'credits', 'approvals', 'reports', 'settings']) expect(admin, `admin sees ${key}`).toContain(key);
+    for (const key of [...ADMIN_ONLY, 'dashboard', 'resources', 'aiWorkspace', 'employees', 'subscriptions', 'approvals', 'reports', 'settings']) expect(admin, `admin sees ${key}`).toContain(key);
     await openNav(page, 'dashboard');
     await expect(page.getByTestId('admin-stats')).toBeVisible();
     await page.goto('/integrations');
@@ -28,7 +28,7 @@ test.describe('role-based navigation', () => {
     await openNav(page, 'dashboard');
     await expect(page.getByTestId('employee-stats')).toBeVisible();
     // Hidden routes are also blocked when opened directly.
-    for (const route of ['/integrations', '/audit-logs', '/roles', '/ai-workspace']) {
+    for (const route of ['/integrations', '/audit-logs', '/employees', '/ai-workspace']) {
       await page.goto(route);
       await expect(page.getByTestId('forbidden-page'), `${route} is blocked for employees`).toBeVisible();
     }

@@ -2,7 +2,7 @@
 
 Internal platform that centralises the organisation's creative subscriptions, licensed digital assets and AI creative
 services. Employees search, request, download and generate through one application; corporate credentials and API
-keys never leave the server; every use is attributed to a person, company, department and project, charged against an
+keys never leave the server; every use is attributed to a person, charged against an
 internal credit allocation and backed by a licence record.
 
 Initial providers: **Envato Elements** (compliant manual workflow — it has no public API), **Freepik** stock and
@@ -15,15 +15,15 @@ Initial providers: **Envato Elements** (compliant manual workflow — it has no 
 ## What is in the box
 | Area | Summary |
 | --- | --- |
-| Organisation | IST Group, IST Markets, IST Real Estate, IST Securities — strict data isolation per company; departments; projects |
+| Users | One form per person: account type, what they can use, credits, limits |
 | Identity | Password + TOTP 2FA, OpenID Connect SSO (Entra ID, Google Workspace), session revocation, lockout |
-| Access | 38 permissions, 11 predefined roles + custom roles, enforced on the server; provider access grants; policy acknowledgement |
+| Access | Administrator or employee with individual switches, enforced on the server; policy acknowledgement |
 | Providers | Adapter framework, capability matrix, 10-step connection wizard, 8 connection statuses, mock adapters for demos/tests |
 | Subscriptions | Plans, seats, renewal reminders, cost insights, idle seats |
 | Creative workspace | Cross-provider search, downloads with approvals and licence records, asynchronous AI jobs |
-| Finance | Hierarchical credits (reserve → settle), append-only ledger, budgets, AED / USD / EUR |
+| Finance | One credit balance per person (reserve → settle), append-only ledger, AED / USD / EUR |
 | Compliance | Licence register, append-only audit log, usage policies |
-| Analytics | Admin and employee dashboards from live data, 13 reports (CSV / Excel / PDF), scheduled delivery |
+| Analytics | Admin and employee dashboards from live data, 10 reports (CSV / Excel / PDF), scheduled delivery |
 | UI | Next.js, English + Arabic (RTL), light + dark, responsive |
 | Operations | Docker Compose, Coolify, Cloudflare Zero Trust, Prometheus / Grafana, OpenTelemetry, backup / restore |
 
@@ -79,7 +79,7 @@ Results of the last run: [`docs/TESTING-REPORT.md`](docs/TESTING-REPORT.md).
 | [DATABASE-DESIGN](docs/DATABASE-DESIGN.md) · [ERD](docs/ERD.md) | Tables, integrity rules, migrations |
 | [PROVIDER-INTEGRATIONS](docs/PROVIDER-INTEGRATIONS.md) | Capability matrix, Envato workflow, Magnific/Freepik API, wizard, go-live checklist |
 | [SUBSCRIPTION-MANAGEMENT](docs/SUBSCRIPTION-MANAGEMENT.md) | Plans, seats, reminders, insights |
-| [CREDIT-ACCOUNTING](docs/CREDIT-ACCOUNTING.md) | Accounts, ledger, limits, budgets |
+| [CREDIT-ACCOUNTING](docs/CREDIT-ACCOUNTING.md) | Credits per person, ledger, limits |
 | [SECURITY-GUIDE](docs/SECURITY-GUIDE.md) | Controls, operator checklist, known gaps |
 | [UI-UX-DESIGN-SYSTEM](docs/UI-UX-DESIGN-SYSTEM.md) | Tokens, components, RTL, accessibility |
 | [API-DOCUMENTATION](docs/API-DOCUMENTATION.md) · [openapi.json](docs/openapi.json) | Conventions, examples, endpoint reference |
